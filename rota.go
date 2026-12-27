@@ -1,0 +1,286 @@
+// Package rota works with calendar dates in the user's local time zone.
+// A shift belongs to the date on which it starts, even if it ends tomorrow.
+package rota
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const Date = "2006-01-02"
+const Month = "2006-01"
+
+type Alarm struct {
+	Time   string `json:"time"`
+	Offset int    `json:"offset"` // -1, 0, +1 relative to the shift's start date
+}
+
+type Shift struct {
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Color  string  `json:"color"`
+	Start  string  `json:"start"`
+	End    string  `json:"end"`
+	Open   int     `json:"open"` // lead in minutes, -1 disables
+	Close  int     `json:"close"`
+	Alarms []Alarm `json:"alarms"`
+}
+
+type Leave struct {
+	Name string `json:"name"` // empty means the owner's vacation
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+type Config struct {
+	Anchor   string   `json:"anchor"`
+	Shifts   []Shift  `json:"shifts"`
+	Cycle    []string `json:"cycle"` // "" means rest
+	Leaves   []Leave  `json:"leaves"`
+	Enabled  bool     `json:"enabled"`
+	Position string   `json:"position"`
+	Sound    string   `json:"sound"`
+	File     string   `json:"file"`
+	Timeout  int      `json:"timeout"`
+}
+
+func Default(now time.Time) Config {
+	return Config{
+		Anchor: now.Format(Date),
+		Shifts: []Shift{
+			{"day", "Дневная", "amber", "08:00", "20:00", 5, 5, []Alarm{}},
+			{"night", "Ночная", "indigo", "20:00", "08:00", 5, 5, []Alarm{}},
+		},
+		Cycle: []string{"day", "night", "", ""}, Leaves: []Leave{},
+		Position: "br", Sound: "beep", Timeout: 30,
+	}
+}
+
+func Minutes(hhmm string) int {
+	t, err := time.Parse("15:04", hhmm)
+	if err != nil || len(hhmm) != 5 {
+		return -1
+	}
+	return t.Hour()*60 + t.Minute()
+}
+func (s Shift) Duration() int {
+	n := Minutes(s.End) - Minutes(s.Start)
+	if n <= 0 {
+		n += 1440
+	}
+	return n
+}
+func validDate(d string) bool {
+	_, err := time.Parse(Date, d)
+	return err == nil && d >= "1900-01-01" && d <= "2199-12-31"
+}
+func oneOf(s string, allowed ...string) bool {
+	for _, v := range allowed {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+var idPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,32}$")
+
+func validText(s string, limit int) bool {
+	return utf8.RuneCountInString(s) <= limit && strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\x00\r\n")
+}
+func (c Config) Validate() error {
+	if !validDate(c.Anchor) {
+		return errors.New("Выберите дату начала цикла с 1900 по 2199 год.")
+	}
+	if len(c.Shifts) < 1 || len(c.Shifts) > 24 {
+		return errors.New("Нужно от 1 до 24 видов смен.")
+	}
+	if len(c.Cycle) < 1 || len(c.Cycle) > 366 {
+		return errors.New("Длина цикла — от 1 до 366 дней.")
+	}
+	shifts := map[string]Shift{}
+	for _, s := range c.Shifts {
+		if !idPattern.MatchString(s.ID) || shifts[s.ID].ID != "" || !validText(s.Name, 40) {
+			return errors.New("У каждой смены должно быть своё название длиной до 40 символов.")
+		}
+		if !oneOf(s.Color, "amber", "indigo", "blue", "rose", "teal", "purple") {
+			return errors.New("Выберите цвет смены.")
+		}
+		if Minutes(s.Start) < 0 || Minutes(s.End) < 0 {
+			return fmt.Errorf("Укажите начало и конец смены «%s».", s.Name)
+		}
+		if s.Open < -1 || s.Open > 1440 || s.Close < -1 || s.Close >= s.Duration() {
+			return fmt.Errorf("«%s». До начала можно выбрать до 1440 минут. Напоминание о закрытии должно приходить после начала смены.", s.Name)
+		}
+		if len(s.Alarms) > 12 {
+			return errors.New("Можно задать до 12 будильников на вид смены.")
+		}
+		seen := map[Alarm]bool{}
+		for _, a := range s.Alarms {
+			if a.Offset < -1 || a.Offset > 1 || Minutes(a.Time) < 0 || seen[a] {
+				return fmt.Errorf("Проверьте время и повторы будильников для смены «%s».", s.Name)
+			}
+			seen[a] = true
+		}
+		shifts[s.ID] = s
+	}
+	work := false
+	for i, id := range c.Cycle {
+		if id == "" {
+			continue
+		}
+		s, ok := shifts[id]
+		if !ok {
+			return errors.New("Цикл содержит неизвестную смену.")
+		}
+		work = true
+		next := shifts[c.Cycle[(i+1)%len(c.Cycle)]]
+		if next.ID != "" && Minutes(s.Start)+s.Duration() > 1440+Minutes(next.Start) {
+			return fmt.Errorf("Дни %d и %d пересекаются. Смена «%s» ещё идёт, когда начинается «%s».", i+1, (i+1)%len(c.Cycle)+1, s.Name, next.Name)
+		}
+	}
+	if !work {
+		return errors.New("Добавьте в цикл хотя бы одну рабочую смену.")
+	}
+	if len(c.Leaves) > 1000 {
+		return errors.New("Слишком много периодов отпуска.")
+	}
+	for _, v := range c.Leaves {
+		if !validDate(v.From) || !validDate(v.To) || v.From > v.To || (v.Name != "" && !validText(v.Name, 60)) {
+			return errors.New("Проверьте имя и даты отпуска. Конец не может быть раньше начала.")
+		}
+	}
+	if !oneOf(c.Position, "tl", "tr", "bl", "br", "center") || !oneOf(c.Sound, "mute", "beep", "file") || c.Timeout < 0 || c.Timeout > 600 {
+		return errors.New("Проверьте параметры уведомлений.")
+	}
+	if c.Sound == "file" && (!validText(c.File, 255) || !oneOf(strings.ToLower(fileExt(c.File)), ".mp3", ".wav")) {
+		return errors.New("Выберите файл MP3 или WAV.")
+	}
+	return nil
+}
+func fileExt(s string) string {
+	if i := strings.LastIndexByte(s, '.'); i >= 0 {
+		return s[i:]
+	}
+	return ""
+}
+
+// Civil dates are converted to UTC midnights only for counting calendar days.
+// Subtracting local midnights directly would shift the cycle at DST changes.
+func ordinal(t time.Time) int {
+	y, m, d := t.Date()
+	return int(time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / 86400)
+}
+
+type Plan struct {
+	Config
+	anchor int
+	shifts map[string]Shift
+}
+
+func New(c Config) (*Plan, error) {
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	if c.Leaves == nil {
+		c.Leaves = []Leave{}
+	}
+	for i, s := range c.Shifts {
+		if s.Alarms == nil {
+			c.Shifts[i].Alarms = []Alarm{}
+		}
+	}
+	t, _ := time.Parse(Date, c.Anchor)
+	p := &Plan{Config: c, anchor: ordinal(t), shifts: map[string]Shift{}}
+	for _, s := range c.Shifts {
+		p.shifts[s.ID] = s
+	}
+	return p, nil
+}
+
+type Day struct {
+	Date     string   `json:"date"`
+	ID       string   `json:"id"`
+	Vacation bool     `json:"vacation"`
+	Absent   []string `json:"absent"`
+}
+
+func (p *Plan) Day(t time.Time) Day {
+	n := len(p.Cycle)
+	i := ((ordinal(t)-p.anchor)%n + n) % n
+	day := Day{Date: t.Format(Date), ID: p.Cycle[i], Absent: []string{}}
+	for _, v := range p.Leaves {
+		if day.Date < v.From || day.Date > v.To {
+			continue
+		}
+		if v.Name == "" {
+			day.Vacation = true
+			day.ID = ""
+			continue
+		}
+		if !oneOf(v.Name, day.Absent...) {
+			day.Absent = append(day.Absent, v.Name)
+		}
+	}
+	return day
+}
+func at(t time.Time, hhmm string) time.Time {
+	m := Minutes(hhmm)
+	return time.Date(t.Year(), t.Month(), t.Day(), m/60, m%60, 0, 0, t.Location())
+}
+func (s Shift) Interval(t time.Time) (time.Time, time.Time) {
+	a := at(t, s.Start)
+	if s.End <= s.Start {
+		t = t.AddDate(0, 0, 1)
+	}
+	return a, at(t, s.End)
+}
+
+type View struct {
+	Today    string `json:"today"`
+	Days     []Day  `json:"days"`
+	Upcoming []Day  `json:"upcoming"`
+	Active   bool   `json:"active"`
+}
+
+func (p *Plan) View(month string, now time.Time) (View, error) {
+	first, err := time.ParseInLocation(Month, month, now.Location())
+	if err != nil || first.Year() < 1900 || first.Year() > 2199 {
+		return View{}, errors.New("Выберите месяц с 1900 по 2199 год.")
+	}
+	v := View{Today: now.Format(Date), Upcoming: []Day{}}
+	start := first.AddDate(0, 0, -((int(first.Weekday()) + 6) % 7))
+	end := first.AddDate(0, 1, 0)
+	for t := start; t.Before(end) || len(v.Days)%7 != 0; t = t.AddDate(0, 0, 1) {
+		v.Days = append(v.Days, p.Day(t))
+	}
+	// Skip whole blocks of personal leave to keep very long periods inexpensive.
+	for i := -1; i < 1100 && len(v.Upcoming) < 3; i++ {
+		t := now.AddDate(0, 0, i)
+		d := p.Day(t)
+		if d.Vacation {
+			for _, l := range p.Leaves {
+				if l.Name == "" && l.From <= d.Date && l.To >= d.Date {
+					last, _ := time.Parse(Date, l.To)
+					i = max(i, ordinal(last)-ordinal(now))
+				}
+			}
+		}
+		if d.ID == "" {
+			continue
+		}
+		a, b := p.shifts[d.ID].Interval(t)
+		if !now.Before(b) {
+			continue
+		}
+		if !now.Before(a) {
+			v.Active = true
+		}
+		v.Upcoming = append(v.Upcoming, d)
+	}
+	return v, nil
+}

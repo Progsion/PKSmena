@@ -1,0 +1,16 @@
+/dist/
+*.syso
+*.exe
+*.dll
+*.test
+*.out
+*.log
+node_modules/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+settings.json
+history.json
+sound.mp3
+sound.wav

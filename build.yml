@@ -1,0 +1,40 @@
+name: Smena for Windows
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - name: Verify modules
+        run: go mod verify
+      - name: Test and build Windows and browser versions
+        run: go run -buildvcs=false ./cmd/build
+      - name: Save packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Smena-Windows-and-preview
+          path: |
+            dist/Smena-Windows-x64.zip
+            dist/Smena-preview.html
+          if-no-files-found: error
+      - name: Verify Windows startup, calendar and a silent popup
+        shell: pwsh
+        run: |
+          Expand-Archive ./dist/Smena-Windows-x64.zip ./dist/unpacked
+          $app = Start-Process ./dist/unpacked/Smena/Smena.exe -ArgumentList '--smoke-test' -PassThru
+          if (-not $app.WaitForExit(60000)) {
+            Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
+            throw 'Smena did not finish its startup test.'
+          }
+          if ($app.ExitCode -ne 0) { throw "Windows smoke test failed ($($app.ExitCode)). Check WebView2 Runtime." }
