@@ -10,11 +10,17 @@ import (
 	"smena/internal/rota"
 )
 
+type Monitor struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Primary bool   `json:"primary"`
+}
 type Session struct {
-	Plan *rota.Plan
-	Seen rota.History
-	Save func(c rota.Config, audio []byte) error
-	Test func(c rota.Config, audio []byte) error
+	Monitors func() []Monitor
+	Plan     *rota.Plan
+	Seen     rota.History
+	Save     func(c rota.Config, audio []byte) error
+	Test     func(c rota.Config, audio []byte) error
 }
 type update struct {
 	Config rota.Config `json:"config"`
@@ -25,6 +31,28 @@ func (s *Session) Call(method, body string) (any, error) {
 	switch method {
 	case "load":
 		return s.Plan.Config, nil
+	case "monitors":
+		if s.Monitors != nil {
+			return s.Monitors(), nil
+		}
+		return []Monitor{}, nil
+	case "complete":
+		var cmd struct {
+			Key  string `json:"key"`
+			Done bool   `json:"done"`
+		}
+		if err := json.Unmarshal([]byte(body), &cmd); err != nil {
+			return nil, err
+		}
+		c, err := s.Plan.Completion(cmd.Key, cmd.Done)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.Save(c, nil); err != nil {
+			return nil, err
+		}
+		s.Plan.Completed = c.Completed
+		return c.Completed, nil
 	case "theme":
 		// Only persist the theme. An unsaved editor draft stays in the UI.
 		c := s.Plan.Config

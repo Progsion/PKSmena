@@ -28,9 +28,16 @@ async function run() {
     const today = (await day().getAttribute('data-a')).split(':')[1];
     assert.match(await day().innerText(), /Дневная/);
     // Track coordinates and focus through short/long titles, year transitions
-    // and calendar grids that change the vertical scrollbar.
-    for (const width of [1360, 1024, 840, 420]) {
-      await page.setViewportSize({ width, height: 820 });
+    // and calendar grids that vary between four and six rows.
+    for (const [width, height] of [
+      [1920, 1080],
+      [1360, 840],
+      [1024, 640],
+      [840, 720],
+      [774, 515],
+      [420, 820],
+    ]) {
+      await page.setViewportSize({ width, height });
       const result = await page.evaluate(async () => {
         const controls = ['.month', '[data-a="move:-1"]', '[data-a="move:1"]', '[data-a="today"]'];
         const positions = () =>
@@ -48,6 +55,18 @@ async function run() {
           const title = document.querySelector('.month');
           if (title.scrollWidth > title.clientWidth + 1) return 'title overflow ' + month;
           if (document.documentElement.scrollWidth > innerWidth) return 'width ' + month;
+          if (document.documentElement.scrollHeight > innerHeight || document.body.scrollHeight > innerHeight)
+            return (
+              'height ' +
+              month +
+              ' ' +
+              [document.documentElement.scrollHeight, document.body.scrollHeight, innerHeight]
+            );
+          for (const el of document.querySelectorAll('.days,aside,.hero-content,.agenda,.cell')) {
+            const r = el.getBoundingClientRect();
+            if (r.bottom > innerHeight + 1 || r.height < 1 || el.scrollHeight > el.clientHeight + 1)
+              return 'content overflow ' + el.className + ' ' + month;
+          }
         }
         return 'ok';
       });
@@ -55,7 +74,21 @@ async function run() {
       await click('today');
       await day().waitFor();
     }
+    await page.setViewportSize({ width: 774, height: 515 });
+    await click('personal:new');
+    assert.ok(
+      await L('dialog').evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+      'alarm dialog overflow',
+    );
+    await click('cancel');
     await page.setViewportSize({ width: 1360, height: 840 });
+    assert.equal(await page.evaluate(() => remaining(90061000, 0)), '1 дн. 01:01:01');
+    assert.match(await L('#countdown').textContent(), /\d{2}:\d{2}:\d{2}/);
+    const initialTimer = await L('#countdown').textContent();
+    await page.waitForFunction(
+      (initial) => document.querySelector('#countdown')?.textContent !== initial,
+      initialTimer,
+    );
     await click('theme');
     await L('html[data-theme="dark"]').waitFor();
     await click('nav:duty');
@@ -82,8 +115,41 @@ async function run() {
     assert.match(await day().innerText(), /Плита/);
     await day().click();
     assert.match(await L('dialog').innerText(), /Проверить <плиту>/);
+    const check = L('dialog .check-row').first();
+    await check.click();
+    assert.equal(await check.getAttribute('aria-pressed'), 'true');
     await click('cancel');
     await page.reload();
+    await day().waitFor();
+    await day().click();
+    assert.equal(await check.getAttribute('aria-pressed'), 'true');
+    await check.click();
+    assert.equal(await check.getAttribute('aria-pressed'), 'false');
+    await click('cancel');
+    await click('personal:new');
+    await L('#personalText').fill('Отдых <и спорт>');
+    await L('#personalDate').fill(today);
+    await L('#personalTime').fill('17:50');
+    await L('#personalRepeat').selectOption('rest');
+    await submit();
+    await saved();
+    const offDate = await page.evaluate(() => {
+      const d = dateOf(view.today);
+      d.setDate(d.getDate() + 2);
+      return iso(d);
+    });
+    await page.evaluate(async (date) => {
+      month = date.slice(0, 7);
+      await refresh();
+    }, offDate);
+    await click('day:' + offDate);
+    assert.match(await L('dialog .personal-row').innerText(), /Отдых <и спорт>/);
+    await L('.personal-row .single-check').click();
+    assert.equal(await L('.personal-row .single-check').getAttribute('aria-pressed'), 'true');
+    await L('.personal-row .single-check').click();
+    assert.equal(await L('.personal-row .single-check').getAttribute('aria-pressed'), 'false');
+    await click('cancel');
+    await click('today');
     await day().waitFor();
     assert.equal(await L('html').getAttribute('data-theme'), 'dark');
     await click('nav:duty');
@@ -164,9 +230,37 @@ async function run() {
     await L('.today .load').waitFor();
     await click('nav:bell');
     await L('#enabled + span').click();
+    await click('alertPanel:personal');
+    assert.match(await L('.personal-list').innerText(), /Отдых <и спорт>/);
+    await click('alarmEdit:0');
+    await L('#personalRepeat').selectOption('shift:night');
+    await L('#personalText').fill('Сегодня вечером смена');
+    await submit();
+    await click('alertPanel:shift');
+    assert.equal(await L('#monitorSelect').count(), 0);
+    // Simulate hot-plug in the host bridge. The actual screen geometry is tested in Go.
+    await page.evaluate(async () => {
+      const real = window.smenaCall;
+      window.smenaCall = (method, body) =>
+        method === 'monitors'
+          ? JSON.stringify({
+              value: [
+                { id: 'one', label: 'Экран 1', primary: true },
+                { id: 'two', label: 'Экран 2', primary: false },
+              ],
+            })
+          : real(method, body);
+      await updateMonitors();
+    });
+    await L('#monitorSelect').selectOption('two');
+    await L('#transparency').fill('37');
+    assert.equal(await L('#alphaValue').textContent(), '37%');
+    assert.equal(await L('.sample').evaluate((el) => el.style.opacity), '0.63');
+    await L('#alarmShift').selectOption('1');
     await click('addAlarm:1');
     await L('[data-time="1:0"]').fill('03:40');
     await L('[data-offset="1:0"]').selectOption('1');
+    await L('#alarmShift').selectOption('0');
     await L('[data-mins="0:open"]').fill('17');
     await L('#position').selectOption('tl');
     await L('#timeout').selectOption('60');
@@ -179,6 +273,12 @@ async function run() {
     await L('label.file').filter({ hasText: 'пример.wav' }).waitFor();
     await L('#sound').selectOption('mute');
     await click('test');
+    assert.equal(
+      await L('.browser-notice.tl')
+        .first()
+        .evaluate((el) => el.style.opacity),
+      '0.63',
+    );
     await L('.browser-notice.tl').first().click();
     await click('save');
     await saved();
@@ -187,8 +287,19 @@ async function run() {
     assert.match(await day().innerText(), /Склад/);
     await click('nav:bell');
     assert.equal(await L('#enabled').isChecked(), true);
+    assert.equal(await L('#transparency').inputValue(), '37');
+    assert.equal(await L('#monitorSelect').count(), 0);
+    assert.equal(await page.evaluate(() => cfg.monitor), 'two');
+    await click('alertPanel:personal');
+    assert.match(await L('.personal-list').innerText(), /Сегодня вечером смена/);
+    await click('alarmDel:0');
+    await submit();
+    assert.equal(await L('.personal-row').count(), 0);
+    await click('alertPanel:shift');
+    await L('#alarmShift').selectOption('1');
     assert.equal(await L('[data-time="1:0"]').inputValue(), '03:40');
     assert.equal(await L('[data-offset="1:0"]').inputValue(), '1');
+    await L('#alarmShift').selectOption('0');
     assert.equal(await L('[data-mins="0:open"]').inputValue(), '17');
     assert.equal(await L('#sound').inputValue(), 'mute');
     assert.equal(await L('#position').inputValue(), 'tl');
@@ -206,7 +317,7 @@ async function run() {
     }
     assert.deepEqual(errors, []);
     console.log(
-      'Passed: fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, alarms, popup, persistence and responsive widths.',
+      'Passed: fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, persistence and responsive layout.',
     );
   } catch (err) {
     console.error(errors, (await L('body').innerText()).slice(-800));

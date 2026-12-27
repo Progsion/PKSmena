@@ -37,25 +37,29 @@ type Leave struct {
 }
 
 type Config struct {
-	Theme     string            `json:"theme"`
-	Duties    []Duty            `json:"duties"`
-	DutyMode  string            `json:"dutyMode"`
-	DutyStart string            `json:"dutyStart"`
-	DutyMap   map[string]string `json:"dutyMap"`
-	Anchor    string            `json:"anchor"`
-	Shifts    []Shift           `json:"shifts"`
-	Cycle     []string          `json:"cycle"` // "" means rest
-	Leaves    []Leave           `json:"leaves"`
-	Enabled   bool              `json:"enabled"`
-	Position  string            `json:"position"`
-	Sound     string            `json:"sound"`
-	File      string            `json:"file"`
-	Timeout   int               `json:"timeout"`
+	Personal     []PersonalAlarm   `json:"personal"`
+	Completed    map[string]bool   `json:"completed"`
+	Monitor      string            `json:"monitor"`
+	Transparency int               `json:"transparency"`
+	Theme        string            `json:"theme"`
+	Duties       []Duty            `json:"duties"`
+	DutyMode     string            `json:"dutyMode"`
+	DutyStart    string            `json:"dutyStart"`
+	DutyMap      map[string]string `json:"dutyMap"`
+	Anchor       string            `json:"anchor"`
+	Shifts       []Shift           `json:"shifts"`
+	Cycle        []string          `json:"cycle"` // "" means rest
+	Leaves       []Leave           `json:"leaves"`
+	Enabled      bool              `json:"enabled"`
+	Position     string            `json:"position"`
+	Sound        string            `json:"sound"`
+	File         string            `json:"file"`
+	Timeout      int               `json:"timeout"`
 }
 
 func Default(now time.Time) Config {
 	return Config{
-		Anchor: now.Format(Date), Theme: "light", Duties: []Duty{}, DutyMode: "rotate", DutyMap: map[string]string{},
+		Personal: []PersonalAlarm{}, Completed: map[string]bool{}, Anchor: now.Format(Date), Theme: "light", Duties: []Duty{}, DutyMode: "rotate", DutyMap: map[string]string{},
 		Shifts: []Shift{
 			{"day", "Дневная", "amber", "08:00", "20:00", 5, 5, []Alarm{}},
 			{"night", "Ночная", "indigo", "20:00", "08:00", 5, 5, []Alarm{}},
@@ -165,6 +169,9 @@ func (c Config) Validate() error {
 	if c.Sound == "file" && (!validText(c.File, 255) || !oneOf(strings.ToLower(fileExt(c.File)), ".mp3", ".wav")) {
 		return errors.New("Выберите файл MP3 или WAV.")
 	}
+	if err := c.validateReminders(shifts); err != nil {
+		return err
+	}
 	return c.validateDuties(shifts)
 }
 func fileExt(s string) string {
@@ -192,7 +199,7 @@ func New(c Config) (*Plan, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	// Normalize the original v0.1 profile without resetting the schedule or alarms.
+	// Normalize older profiles without resetting the schedule or alarms.
 	if c.Theme == "" {
 		c.Theme = "light"
 	}
@@ -209,6 +216,12 @@ func New(c Config) (*Plan, error) {
 		if d.Tasks == nil {
 			c.Duties[i].Tasks = []Task{}
 		}
+	}
+	if c.Personal == nil {
+		c.Personal = []PersonalAlarm{}
+	}
+	if c.Completed == nil {
+		c.Completed = map[string]bool{}
 	}
 	if c.Leaves == nil {
 		c.Leaves = []Leave{}
@@ -228,18 +241,20 @@ func New(c Config) (*Plan, error) {
 }
 
 type Day struct {
-	Duty     string       `json:"duty"`
-	Tasks    []Occurrence `json:"tasks"`
-	Date     string       `json:"date"`
-	ID       string       `json:"id"`
-	Vacation bool         `json:"vacation"`
-	Absent   []string     `json:"absent"`
+	Checks   []Check              `json:"checks"`
+	Personal []PersonalOccurrence `json:"personal"`
+	Duty     string               `json:"duty"`
+	Tasks    []Occurrence         `json:"tasks"`
+	Date     string               `json:"date"`
+	ID       string               `json:"id"`
+	Vacation bool                 `json:"vacation"`
+	Absent   []string             `json:"absent"`
 }
 
 func (p *Plan) Day(t time.Time) Day {
 	n := len(p.Cycle)
 	i := ((ordinal(t)-p.anchor)%n + n) % n
-	day := Day{Tasks: []Occurrence{}, Date: t.Format(Date), ID: p.Cycle[i], Absent: []string{}}
+	day := Day{Checks: []Check{}, Personal: []PersonalOccurrence{}, Tasks: []Occurrence{}, Date: t.Format(Date), ID: p.Cycle[i], Absent: []string{}}
 	for _, v := range p.Leaves {
 		if day.Date < v.From || day.Date > v.To {
 			continue
@@ -254,6 +269,7 @@ func (p *Plan) Day(t time.Time) Day {
 		}
 	}
 	p.assignDuty(&day, ordinal(t))
+	p.prepareDay(&day)
 	return day
 }
 func at(t time.Time, hhmm string) time.Time {
@@ -269,10 +285,12 @@ func (s Shift) Interval(t time.Time) (time.Time, time.Time) {
 }
 
 type View struct {
-	Today    string `json:"today"`
-	Days     []Day  `json:"days"`
-	Upcoming []Day  `json:"upcoming"`
-	Active   bool   `json:"active"`
+	NextStart int64  `json:"nextStart"`
+	ActiveEnd int64  `json:"activeEnd"`
+	Today     string `json:"today"`
+	Days      []Day  `json:"days"`
+	Upcoming  []Day  `json:"upcoming"`
+	Active    bool   `json:"active"`
 }
 
 func (p *Plan) View(month string, now time.Time) (View, error) {
@@ -286,8 +304,9 @@ func (p *Plan) View(month string, now time.Time) (View, error) {
 	for t := start; t.Before(end) || len(v.Days)%7 != 0; t = t.AddDate(0, 0, 1) {
 		v.Days = append(v.Days, p.Day(t))
 	}
-	// Skip whole blocks of personal leave to keep very long periods inexpensive.
-	for i := -1; i < 1100 && len(v.Upcoming) < 3; i++ {
+	// A validated cycle contains at least one shift and every leave has an end.
+	// Jump over whole leave blocks, even when they span several years.
+	for i := -1; len(v.Upcoming) < 3; i++ {
 		t := now.AddDate(0, 0, i)
 		d := p.Day(t)
 		if d.Vacation {
@@ -307,6 +326,9 @@ func (p *Plan) View(month string, now time.Time) (View, error) {
 		}
 		if !now.Before(a) {
 			v.Active = true
+			v.ActiveEnd = b.UnixMilli()
+		} else if v.NextStart == 0 {
+			v.NextStart = a.UnixMilli()
 		}
 		v.Upcoming = append(v.Upcoming, d)
 	}

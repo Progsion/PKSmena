@@ -2,6 +2,7 @@ package rota
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -14,13 +15,29 @@ type Notice struct {
 
 func (p *Plan) Due(now time.Time, seen History) []Notice {
 	var result []Notice
-	if !p.Enabled || p.Day(now).Vacation {
+	today := p.Day(now)
+	if !p.Enabled || today.Vacation {
 		return nil
 	}
 	for key, ts := range seen {
 		if now.Unix()-ts > 7*86400 {
 			delete(seen, key)
 		}
+	}
+	for _, alarm := range today.Personal {
+		if alarm.Done {
+			continue
+		}
+		a := p.Personal[alarm.Index]
+		key := alarm.Key
+		if elapsed := now.Sub(at(now, a.Time)); elapsed < 0 || elapsed >= time.Minute {
+			continue
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = now.Unix()
+		result = append(result, Notice{"Будильник · " + a.Time, a.Text})
 	}
 	// Include yesterday's night shift, tomorrow's early notice, and ±1-day alarms.
 	for delta := -1; delta <= 1; delta++ {
@@ -59,23 +76,20 @@ func (p *Plan) Due(now time.Time, seen History) []Notice {
 			}
 			send("close", title, detail)
 		}
-		for _, o := range d.Tasks {
-			if !o.Enabled {
+		for _, item := range d.Checks {
+			if item.Done || !item.Enabled {
 				continue
 			}
-			day := date
-			if o.NextDay {
-				day = day.AddDate(0, 0, 1)
+			target := at(date.AddDate(0, 0, item.Offset), item.Time)
+			if elapsed := now.Sub(target); elapsed < 0 || elapsed >= time.Minute {
+				continue
 			}
-			target := at(day, o.Time)
-			if elapsed := now.Sub(target); elapsed >= 0 && elapsed < time.Minute {
-				send("duty/"+d.Duty+"/"+o.ID+"/"+o.Time, o.Time+" · "+p.rotation.duties[d.Duty].Name, o.Text)
-			}
-		}
-		for _, a := range s.Alarms {
-			target := at(date.AddDate(0, 0, a.Offset), a.Time)
-			if elapsed := now.Sub(target); elapsed >= 0 && elapsed < time.Minute {
-				send(fmt.Sprintf("alarm/%d/%s", a.Offset, a.Time), "Будильник · "+a.Time, date.Format("02.01")+"  ·  "+detail)
+			if item.Task {
+				// Preserve the history keys used by version 0.2.
+				taskID := item.Key[strings.LastIndexByte(item.Key, '/')+1:]
+				send("duty/"+d.Duty+"/"+taskID+"/"+item.Time, item.Time+" · "+p.rotation.duties[d.Duty].Name, item.Text)
+			} else {
+				send(fmt.Sprintf("alarm/%d/%s", item.Offset, item.Time), "Будильник · "+item.Time, date.Format("02.01")+"  ·  "+detail)
 			}
 		}
 	}

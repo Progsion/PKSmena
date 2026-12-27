@@ -29,6 +29,7 @@ function previewNotice(title, detail, json, bytes) {
   const c = JSON.parse(json),
     box = document.createElement('button');
   box.className = 'browser-notice ' + c.position;
+  box.style.opacity = 1 - c.transparency / 100;
   const heading = document.createElement('strong');
   heading.textContent = title;
   box.append(heading, document.createTextNode(detail));

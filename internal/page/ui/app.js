@@ -109,22 +109,51 @@ async function refresh() {
   const id = ++tickID;
   const data = await call('month', month);
   if (id !== tickID) return;
+  const previousMonth = $('#calendarBody')?.dataset.month;
   view = data;
   if (tab === 'calendar') {
     // Preserve navigation buttons and their keyboard focus on month changes.
     if ($('#calendarBody')) {
       $('#monthLabel').textContent = monthText();
-      $('#calendarBody').innerHTML = calendarBody();
+      const body = $('#calendarBody');
+      body.dataset.month = month;
+      body.innerHTML = calendarBody();
+      if (previousMonth && previousMonth !== month) {
+        body.querySelector('.days').classList.add(previousMonth < month ? 'slide-next' : 'slide-prev');
+      }
       renderHeader();
     } else render();
   }
 }
 function render() {
   renderHeader();
+  const entering = app.dataset.tab !== tab;
+  app.dataset.tab = tab;
+  const scrolls = entering
+    ? []
+    : [
+        ...app.querySelectorAll('.editor > *, .order, .task-items, .duty-list, .personal-list, .alarm-items'),
+      ].map((e) => e.scrollTop);
   app.innerHTML = { calendar, cycle: schedule, duty: dutiesPage, bell: notifications, beach: leaves }[tab]();
+  if ($('#calendarBody')) $('#calendarBody').dataset.month = month;
+  if (entering && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    app.animate(
+      [
+        { opacity: 0.55, transform: 'scale(.997)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ],
+      { duration: 170, easing: 'ease-out' },
+    );
+  if (!entering)
+    app
+      .querySelectorAll('.editor > *, .order, .task-items, .duty-list, .personal-list, .alarm-items')
+      .forEach((el, i) => {
+        el.scrollTop = scrolls[i] || 0;
+      });
 }
 function goTab(name) {
   tab = name;
+  if (tab === 'bell') guard(updateMonitors)();
   audio = '';
   draft = structuredClone(cfg);
   render();
@@ -166,6 +195,7 @@ function showDialog(title, body, ok = '', onSubmit = null, danger = false) {
  ${body}<div class="error" id="dialogError" role="alert"></div>
  ${ok ? `<div class="row end">${action('cancel', 'Отмена')}<button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${ok}</button></div>` : ''}</form>`;
   if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
   $('#form').onsubmit = guard(async (e) => {
     if (dialogAction) await dialogAction(e);
   });
@@ -188,51 +218,6 @@ function picker(year) {
     `<div class="line year">${ib('year:-1', 'Предыдущий год', 'prev')}<strong>${yearPicker}</strong>${ib('year:1', 'Следующий год', 'next')}</div>
  <div class="months">${months.map((m, i) => action('pick:' + pad(i + 1), m, '', 'btn ' + (month === yearPicker + '-' + pad(i + 1) ? 'primary' : ''))).join('')}</div>`,
   );
-}
-function dayCell(d) {
-  const s = shift(d.id),
-    today = d.date === view.today,
-    outside = !d.date.startsWith(month);
-  const load = s && d.absent.length;
-  const cls = d.vacation ? 'vac' : s ? s.color : 'off';
-  const name = d.vacation ? 'Отпуск' : s ? s.name : 'Выходной';
-  const hint = [
-    fullDate(d.date),
-    name,
-    s ? range(s) + (isNight(s) ? ' (+1)' : '') : '',
-    dutyFor(d)?.name,
-    load ? 'Повышенная нагрузка. В отпуске — ' + d.absent.join(', ') : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  return `<button data-a="day:${d.date}" class="cell ${outside ? 'outside' : ''} ${today ? 'today' : ''}" title="${esc(hint)}" aria-label="${esc(hint)}">
- <span class="date-row"><span class="number">${Number(d.date.slice(-2))}</span>${load ? `<span class="load">${icon('bolt', 15)}</span>` : ''}</span>
- <span class="slot ${cls}"><span class="slot-title">${s || d.vacation ? icon(d.vacation ? 'beach' : symbol(s), 15) : ''}<span>${esc(name)}</span></span>
- ${s ? `<span class="slot-time">${range(s)}</span>` : ''}</span>${slotDuty(d)}</button>`;
-}
-function hero() {
-  const d = view.upcoming[0],
-    s = d && shift(d.id);
-  const tomorrow = dateOf(view.today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const when = d
-    ? (d.date === view.today
-        ? 'Сегодня'
-        : d.date === iso(tomorrow)
-          ? 'Завтра'
-          : cap(fmt(d.date, { weekday: 'long' }))) +
-      ', ' +
-      fmt(d.date)
-    : '';
-  return `<section class="hero">${scenery(!s || isNight(s))}
- <div class="hero-content"><span class="kicker"><i></i>${view.active ? 'Сейчас на смене' : 'Ближайшая смена'}</span>
- <div><h2 title="${esc(s?.name)}">${s ? esc(s.name) : 'Нет смен'}</h2>
- ${
-   s
-     ? `<div class="hero-time">${icon('clock', 18)} ${s.start} – ${s.end} ${isNight(s) ? '<sup>+1</sup>' : ''}</div>
- <div class="hero-date">${when}</div>`
-     : ''
- }</div></div></section>`;
 }
 function stats(label) {
   const list = view.days.filter((d) => d.date.startsWith(month));
@@ -262,56 +247,6 @@ function stats(label) {
        `<div class="line stat"><div class="row ${c.color}">${icon(c.icon, 17)}<span class="truncate">${esc(c.name)}</span></div><b>${c.count}</b></div>`,
    )
    .join('')}</section>`;
-}
-function upcomingLeave() {
-  const l = cfg.leaves.filter((l) => l.to >= view.today).sort((a, b) => a.from.localeCompare(b.from))[0];
-  return `<section class="panel mini"><div class="line"><h3>Отпуска</h3>${ib('nav:beach', 'Все отпуска', 'arrow')}</div>
- ${
-   l
-     ? `<div class="row"><span class="tile vac">${icon(l.name ? 'people' : 'beach', 20)}</span><div class="truncate"><b>${esc(l.name || 'Мой отпуск')}</b><p>${short(l.from)} – ${short(l.to)}</p></div></div>`
-     : `<p>Пока нет запланированных отпусков</p>${action('leave:new', 'Добавить отпуск', 'plus', 'link')}`
- }</section>`;
-}
-function monthText() {
-  const [y, m] = month.split('-');
-  return months[+m - 1] + ' ' + y;
-}
-function calendar() {
-  return `<div class="line pagehead">
- <div class="row heading">${action('month', `<span id="monthLabel">${monthText()}</span>` + icon('down', 19), '', 'month')}
- <div class="row steps">${ib('move:-1', 'Предыдущий месяц', 'prev')}${ib('move:1', 'Следующий месяц', 'next')}</div>
- ${action('today', 'Сегодня')}</div>
- <div class="row commands">${action('nav:cycle', 'Настроить график', 'tune')}${action('leave:new', 'Добавить отпуск', 'plus', 'btn primary')}</div></div>
- <div id="calendarBody">${calendarBody()}</div>`;
-}
-function calendarBody() {
-  const weeks = view.days.length / 7,
-    label = months[Number(month.slice(5)) - 1];
-  return `<div class="dashboard"><div class="calendar-col">
- <section class="panel grid ${cfg.duties.length ? 'has-duties' : ''}" style="--weeks:${weeks}">
- <div class="week">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((d) => '<span>' + d + '</span>').join('')}</div>
- <div class="days">${view.days.map(dayCell).join('')}</div></section>
- <div class="legend"><span>${icon('bolt', 15)} Повышенная нагрузка</span><span class="vac">${icon('beach', 17)} Отпуск</span><span>${icon('moon', 16)} Окончание на следующий день</span></div>
- </div><aside>${hero()}${upcomingDuty()}${stats(label)}${upcomingLeave()}</aside></div>`;
-}
-function showDay(date) {
-  const d = view.days.find((x) => x.date === date),
-    s = shift(d.id);
-  const msg = d.vacation
-    ? 'Личный отпуск. Смен и уведомлений нет.'
-    : s
-      ? range(s) + (isNight(s) ? ' · до следующего дня' : '') + ' · ' + hours(duration(s))
-      : 'День отдыха по графику';
-  showDialog(
-    fullDate(date),
-    `<p>${cap(fmt(date, { weekday: 'long' }))}</p>
- <div class="detail ${s ? s.color : d.vacation ? 'vac' : 'off'}">${icon(d.vacation ? 'beach' : symbol(s), 25)}
- <div><h3>${esc(s ? s.name : d.vacation ? 'Отпуск' : 'Выходной')}</h3>${msg}</div></div>
- ${dutyDetail(d)}
- ${d.absent.length ? `<p>${s ? '<strong>Повышенная нагрузка</strong><br>' : ''}В отпуске — ${esc(d.absent.join(', '))}</p>` : ''}
- ${s ? `<p>${cfg.enabled ? 'Напоминания включены' : 'Уведомления выключены'}<br>${s.open >= 0 ? 'Открытие · ' + leadText(s.open) : 'Открытие отключено'}<br>${s.close >= 0 ? 'Закрытие · ' + leadText(s.close) : 'Закрытие отключено'}${s.alarms.map((a) => '<br>Будильник · ' + a.time + ' · ' + offsetName(a.offset)).join('')}</p>` : ''}
- <div class="row wrap">${action('leave:' + date, 'Добавить отпуск', 'plus', 'btn primary')}${action('nav:' + (s ? 'bell' : 'cycle'), s ? 'Уведомления' : 'График смен', s ? 'bell' : 'cycle')}</div>`,
-  );
 }
 function pageTitle(title, sub, buttons = '') {
   return `<div class="line pagehead editorhead"><div><h1>${title}</h1><p>${sub}</p></div><div class="row">${buttons}</div></div>`;
@@ -495,75 +430,6 @@ function reminder(s, i, kind) {
   return `<div class="line reminder">${toggle('data-lead="' + i + ':' + kind + '"', m >= 0, title)}<span class="grow">${title}</span>
  ${m >= 0 ? `<span class="row lead">за <input type="number" min="0" max="${kind === 'open' ? 1440 : duration(s) - 1}" data-mins="${i}:${kind}" value="${m}" aria-label="Минут до события"> мин</span>` : '<small>Отключено</small>'}</div>`;
 }
-function notifications() {
-  return (
-    pageTitle('Уведомления', 'Для каждого вида смены можно задать своё время.', saveButtons()) +
-    `
- <div class="editor alerts"><div class="stack"><section class="panel block">
- <div class="line"><h2>Все уведомления</h2>${toggle('id="enabled"', draft.enabled, 'Все уведомления')}</div>
- <p>${draft.enabled ? 'Напоминания и будильники активны.' : 'Сейчас уведомления отключены. Включите их и сохраните настройки.'}</p>
- <div class="hint">${icon('info')}${window.browserPreview ? 'В браузерном демо окно появится внутри открытой страницы. В Windows напоминания работают и в трее.' : 'Окно можно закрыть крестиком. Программа продолжит работу в трее. Полный выход — через меню значка «Смена».'}</div>
- </section>
- ${draft.shifts
-   .map(
-     (
-       s,
-       i,
-     ) => `<section class="panel block"><div class="row"><span class="tile ${s.color}">${icon(symbol(s), 23)}</span><div><h2>${esc(s.name)}</h2><p>${range(s)}${isNight(s) ? ' (+1)' : ''}</p></div></div>
- ${reminder(s, i, 'open')}${reminder(s, i, 'close')}
- <div class="line alarm-head"><h3>Будильники смены</h3>${action('addAlarm:' + i, 'Добавить', 'plus', 'link')}</div>
- ${
-   s.alarms
-     .map(
-       (
-         a,
-         j,
-       ) => `<div class="row alarm"><input type="time" required data-time="${i}:${j}" value="${a.time}" aria-label="Время будильника">
- <select data-offset="${i}:${j}" aria-label="День будильника">${options(
-   [-1, 0, 1].map((n) => [n, offsetName(n)]),
-   a.offset,
- )}</select>${ib('delAlarm:' + i + ':' + j, 'Удалить будильник', 'trash', 'delete')}</div>`,
-     )
-     .join('') || '<p>Задачи с текстом и временем добавляются в разделе «Дежурства».</p>'
- }
- </section>`,
-   )
-   .join('')}</div>
- <div class="stack"><section class="panel block"><h2>Всплывающее окно</h2>
- <label class="field">Положение на экране<select id="position">${options(
-   [
-     ['br', 'Справа внизу'],
-     ['bl', 'Слева внизу'],
-     ['tr', 'Справа вверху'],
-     ['tl', 'Слева вверху'],
-     ['center', 'По центру'],
-   ],
-   draft.position,
- )}</select></label>
- <div class="monitor"><div class="screen"><div class="sample ${draft.position}">${icon('bell', 17)}<div><b></b><i></i></div></div></div></div>
- <label class="field">Скрывать уведомление<select id="timeout">${options(
-   [
-     [10, 'Через 10 секунд'],
-     [30, 'Через 30 секунд'],
-     [60, 'Через минуту'],
-     [300, 'Через 5 минут'],
-     [0, 'Только по нажатию'],
-   ],
-   draft.timeout,
- )}</select></label>
- <label class="field">Звук<select id="sound">${options(
-   [
-     ['beep', 'Системный сигнал'],
-     ['mute', 'Без звука'],
-     ['file', 'Свой файл'],
-   ],
-   draft.sound,
- )}</select></label>
- ${draft.sound === 'file' ? `<label class="file">${icon('volume')}${esc(draft.file || 'Выберите MP3 или WAV')}<input type="file" id="soundFile" accept=".wav,.mp3,audio/mpeg,audio/wav"></label><p>До 12 МБ. Файл копируется в профиль.</p>` : ''}
- ${action('test', 'Проверить уведомление', 'play', 'btn wide')}</section>
- <div class="hint">${icon('clock')} Если запустить приложение во время смены, оно напомнит проверить открытие. В конце смены приоритет получит напоминание о закрытии. Значение 0 означает точное время события.</div></div></div>`
-  );
-}
 function leaves() {
   const rows = cfg.leaves
     .map((l, i) => ({ ...l, i }))
@@ -644,9 +510,10 @@ function editLeave(index, date) {
 }
 function help() {
   showDialog(
-    'Смена · версия 0.2.0',
+    'Смена · версия 0.3.0',
     `<p>В «Графике смен» укажите названия, часы и первый день цикла. Порядок повторяется в обе стороны от этой даты.</p>
  <p>В «Дежурствах» добавьте свои обязанности, выберите порядок и задайте текст и время задач. Тему можно переключить значком солнца или луны.</p>
+ <p>Кнопка «Будильник» работает и в выходной. Галочка у задачи отменяет сигнал только для одной смены. Повторное нажатие снимает отметку.</p>
  <p>В «Уведомлениях» включите общий переключатель, выберите время для каждой смены и нажмите «Сохранить».</p>
  <p>${window.browserPreview ? 'Это демо. Уведомления видны внутри страницы. Браузер может приостанавливать их в фоне. Данные хранятся отдельно от Windows-приложения.' : 'Закрытие окна сворачивает приложение в область уведомлений. Для полного выхода нажмите правой кнопкой на значок «Смена» и выберите «Выход». После перезагрузки запустите программу снова.'}</p>
  <p>Календарь использует местное время. При выключенном компьютере и в режиме сна сигналы не звучат.</p>${action('cancel', 'Понятно', '', 'btn primary wide')}`,
@@ -686,6 +553,28 @@ async function handle(a) {
     case 'today':
       month = iso(new Date()).slice(0, 7);
       return refresh();
+    case 'agenda':
+      agendaPage += i;
+      $('.agenda').outerHTML = agenda();
+      return;
+    case 'complete':
+      return completeOne(key, +n);
+    case 'completeAlarm':
+      return completeOne(key, +n, true);
+    case 'personal':
+      return editPersonal(key === 'new' ? null : key);
+    case 'alarmEdit':
+      return editPersonal(null, i);
+    case 'alarmDel':
+      return removePersonal(i);
+    case 'alertPanel':
+      if (checkFields()) {
+        alertPanel = key;
+        render();
+      }
+      return;
+    case 'stats':
+      return showDialog('Статистика месяца', stats(months[Number(month.slice(5)) - 1]));
     case 'day':
       return showDay(key);
     case 'cancel':
@@ -719,11 +608,12 @@ async function handle(a) {
       if (draft.shifts.length === 1) return toast('Оставьте хотя бы один вид смены.', true);
       return showDialog(
         'Удалить смену?',
-        `<p>Дни смены «${esc(draft.shifts[i].name)}» станут выходными. Её будильники будут удалены.</p>`,
+        `<p>Дни смены «${esc(draft.shifts[i].name)}» станут выходными. Будильники этой смены, включая привязанные к ней повторы, будут удалены.</p>`,
         'Удалить',
         () => {
           const [s] = draft.shifts.splice(i, 1);
           delete draft.dutyMap[s.id];
+          draft.personal = draft.personal.filter((a) => a.shift !== s.id);
           draft.cycle = draft.cycle.map((id) => (id === s.id ? '' : id));
           modal.close();
           render();
@@ -769,6 +659,12 @@ document.addEventListener(
 app.addEventListener('input', (e) => {
   const el = e.target,
     v = el.value;
+  if (el.id === 'transparency') {
+    draft.transparency = Number(v);
+    $('#alphaValue').textContent = v + '%';
+    $('.sample').style.opacity = 1 - draft.transparency / 100;
+    return;
+  }
   if (el.id === 'anchor') draft.anchor = v;
   if (el.id === 'dutyStart') draft.dutyStart = v;
   for (const k of ['mins', 'time', 'offset']) {
@@ -784,6 +680,23 @@ app.addEventListener(
   guard(async (e) => {
     const el = e.target,
       v = el.value;
+    if (el.id === 'monitorSelect') {
+      draft.monitor = v;
+      return;
+    }
+    if (el.id === 'alarmShift') {
+      if (!checkFields()) {
+        el.value = String(shiftIndex);
+        return;
+      }
+      shiftIndex = Number(v);
+      render();
+      return;
+    }
+    if (el.dataset.personal != null) {
+      draft.personal[+el.dataset.personal].enabled = el.checked;
+      return;
+    }
     if (el.dataset.map != null) {
       if (v) draft.dutyMap[el.dataset.map] = v;
       else delete draft.dutyMap[el.dataset.map];
@@ -820,15 +733,34 @@ window.startApp = guard(async () => {
   cfg = await call('load');
   draft = structuredClone(cfg);
   await refresh();
+  let lastCheck = 0,
+    boundary = 0;
   setInterval(
     guard(async () => {
       const now = new Date(),
-        key = iso(now) + ' ' + now.getHours() + ':' + now.getMinutes();
-      if (lastMinute === key || modal.open) return;
+        ms = now.getTime();
+      if (tab === 'bell' && ms - lastCheck >= 3000) {
+        lastCheck = ms;
+        await updateMonitors();
+      }
+      const timer = $('#countdown');
+      if (timer && view.nextStart) timer.textContent = remaining(view.nextStart, ms);
+      const key = iso(now) + ' ' + now.getHours() + ':' + now.getMinutes();
+      const stop = view.activeEnd || view.nextStart;
+      const transition = stop && ms >= stop && boundary !== stop;
+      if (modal.open || busy || (!transition && lastMinute === key)) return;
+      if (transition) boundary = stop;
       lastMinute = key;
       if (view.today !== iso(now) && month === view.today.slice(0, 7)) month = iso(now).slice(0, 7);
       await refresh();
     }),
-    5000,
+    1000,
   );
+});
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if ($('.agenda')) $('.agenda').outerHTML = agenda();
+  }, 65);
 });

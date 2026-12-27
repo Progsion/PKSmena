@@ -1,0 +1,1756 @@
+/* Desktop shell: the application itself stays in the work area. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+:root {
+  --space: clamp(12px, 1.55vw, 28px);
+  --padding: clamp(14px, 2.7vw, 50px);
+  --shadow: 0 4px 16px #22244a05;
+  --bg: #f4f6fb;
+  --accent: #584bd9;
+}
+:root[data-theme='dark'] {
+  --bg: #101320;
+  --surface: #191d2d;
+  --shadow: 0 4px 16px #090b160f;
+}
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overscroll-behavior: none;
+}
+.shell {
+  width: 100%;
+  padding-inline: var(--padding);
+  max-width: 1980px;
+}
+header {
+  background: var(--surface);
+}
+.top {
+  height: clamp(53px, 8.1vh, 78px);
+}
+.top nav {
+  gap: clamp(4px, 0.75vw, 16px);
+}
+.top .nav {
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 12px;
+  gap: 7px;
+  font-size: 14px;
+}
+.top .nav.active:after {
+  display: none;
+}
+.top .nav.active {
+  background: var(--soft);
+  color: var(--current);
+  font-weight: 650;
+}
+.top .nav:hover {
+  background: var(--hover);
+}
+.top .nav svg {
+  width: 18px;
+  height: 18px;
+}
+.top .theme-button {
+  border-radius: 11px;
+}
+main.shell {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  margin: 0 auto;
+  padding-bottom: clamp(12px, 2.6vh, 30px);
+  overflow: hidden;
+}
+main .pagehead,
+main .editorhead {
+  position: static;
+  flex-wrap: nowrap;
+  min-height: 0;
+  margin: 0;
+  padding: clamp(11px, 2.45vh, 29px) 0;
+}
+.heading .month {
+  font-size: clamp(23px, 2.1vw, 36px);
+  width: 8.55em;
+}
+.heading .steps,
+.heading .btn,
+.commands .btn,
+.commands .ib {
+  border-radius: 12px;
+}
+.heading .btn {
+  margin-left: 0;
+}
+.heading {
+  gap: 12px;
+}
+.commands .ib {
+  width: 41px;
+  height: 41px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--secondary);
+}
+.commands .ib:hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+.commands {
+  width: auto;
+}
+#calendarBody,
+.dashboard,
+.calendar-col,
+.grid,
+.days,
+.dashboard aside,
+.editor,
+.editor > * {
+  min-height: 0;
+  min-width: 0;
+}
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(278px, 24.5vw, 418px);
+  height: 100%;
+  align-items: stretch;
+  gap: var(--space);
+}
+.calendar-col {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.calendar-col .grid {
+  padding: 0 clamp(9px, 1.05vw, 19px) clamp(9px, 1.05vw, 19px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-radius: 21px;
+}
+.grid .week {
+  height: clamp(35px, 5.6vh, 55px);
+  background: transparent;
+  border: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 650;
+}
+[data-theme='dark'] .grid .week {
+  background: transparent;
+}
+.grid .week span {
+  padding: 0;
+}
+.grid .week span:nth-child(n + 6) {
+  color: var(--accent);
+}
+.grid .days,
+.grid.has-duties .days {
+  min-height: 0;
+  grid-template-rows: repeat(var(--weeks), minmax(0, 1fr));
+  gap: clamp(5px, 0.58vw, 11px);
+  isolation: isolate;
+}
+.days .cell,
+.days .cell:not(:nth-child(7n)),
+.days .cell:not(:nth-child(-n + 7)) {
+  border: 0;
+}
+.grid .days .cell {
+  container-type: size;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  justify-content: space-between;
+  border-radius: 13px;
+  padding: clamp(6px, 1.12vh, 14px) clamp(7px, 0.86vw, 17px);
+  background: color-mix(in srgb, var(--bgc) 72%, var(--surface));
+  gap: 3px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ic) 9%, transparent);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    background 0.16s ease;
+}
+.grid .days .off {
+  background: var(--raised);
+  --c: var(--muted);
+}
+.grid .days .cell.off {
+  background: color-mix(in srgb, var(--raised) 80%, var(--surface));
+}
+.grid .days .cell.outside {
+  background: color-mix(in srgb, var(--raised) 50%, var(--surface));
+  box-shadow: none;
+}
+.grid .days .cell.today {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.grid .days .today:after {
+  display: none;
+}
+.grid .days .cell:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1.6px var(--accent),
+    0 5px 13px #4342b51a;
+  z-index: 1;
+}
+.grid .days .cell:active {
+  transform: scale(0.97);
+}
+.cell .date-row {
+  min-height: 0;
+  align-items: center;
+  gap: 1px;
+}
+.cell .number {
+  font-weight: 650;
+  width: 27px;
+  height: 27px;
+  font-size: clamp(15px, 1.25vw, 21px);
+  margin-left: -4px;
+  line-height: 1;
+  letter-spacing: -0.3px;
+  flex-shrink: 0;
+}
+.cell.today .number {
+  background: #6155df;
+  color: #fff;
+  font-size: 15px;
+  margin-left: -2px;
+  box-shadow: 0 2px 6px #5146ce33;
+}
+.cell .day-icons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--c);
+  flex-shrink: 0;
+}
+.cell .day-icons > svg {
+  color: var(--current);
+}
+.cell .day-symbol {
+  color: var(--ic);
+}
+.cell .load,
+.cell .checked,
+.cell .day-symbol {
+  display: grid;
+  place-items: center;
+}
+.cell .load {
+  width: auto;
+  height: auto;
+  background: none;
+  color: #ed8426;
+}
+.cell .checked {
+  color: #168663;
+  background: #b9efdc;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+}
+.cell .checked svg {
+  stroke-width: 3;
+}
+.grid .days .cell .slot {
+  min-height: 0;
+  gap: 4px;
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  justify-content: end;
+  flex: 1;
+}
+.grid .days .cell .slot-title {
+  font-size: clamp(12px, 1.03vw, 17px);
+  font-weight: 650;
+  color: var(--c);
+  line-height: 1.28;
+}
+.grid .days .cell .slot-time {
+  font-size: clamp(11px, 0.94vw, 15px);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--secondary);
+}
+.grid .days .off .slot-title {
+  font-size: clamp(11px, 0.97vw, 15px);
+  font-weight: 450;
+}
+.grid .days .cell .slot-duty {
+  padding: 0;
+  margin-top: 1px;
+  font-weight: 600;
+  gap: 4px;
+  font-size: clamp(11px, 0.95vw, 15px);
+  line-height: 1.2;
+}
+.grid .days .cell .slot-duty svg {
+  width: 13px;
+}
+.calendar-col .legend {
+  gap: clamp(11px, 1.7vw, 24px);
+  padding: clamp(8px, 1.65vh, 20px) 3px 0;
+  justify-content: flex-start;
+  font-size: clamp(11px, 0.91vw, 14px);
+  color: var(--muted);
+}
+.legend span:first-child svg {
+  color: var(--current);
+}
+.legend span:nth-child(2) svg {
+  color: #ed8426;
+}
+@container (max-height:88px) {
+  .cell .number,
+  .cell.today .number {
+    height: 22px;
+    width: 22px;
+    font-size: 14px;
+  }
+  .cell .day-symbol svg {
+    width: 15px;
+    height: 15px;
+  }
+  .grid .days .cell .slot {
+    gap: 2px;
+  }
+  .grid .days .cell .slot-title {
+    font-size: 13px;
+  }
+  .grid .days .cell .slot-time,
+  .grid .days .cell .slot-duty {
+    font-size: 11.5px;
+  }
+}
+@container (max-height:74px) {
+  .cell .number,
+  .cell.today .number {
+    height: 20px;
+    width: 20px;
+    font-size: 13px;
+  }
+  .grid .days .cell .slot {
+    gap: 1px;
+  }
+  .grid .days .cell .slot-duty {
+    margin-top: 0;
+  }
+  .grid .days .cell .slot-title {
+    font-size: 12px;
+  }
+}
+@container (max-height:69px) {
+  .grid .days .cell:has(.slot-duty) .slot-time {
+    display: none;
+  }
+}
+@container (max-height:55px) {
+  .grid .days .cell .slot-time {
+    display: none;
+  }
+  .grid .days .cell .slot-duty {
+    font-size: 10px;
+  }
+  .grid .days .cell .slot-duty svg {
+    display: none;
+  }
+  .cell .number,
+  .cell.today .number {
+    height: 17px;
+    width: 17px;
+    font-size: 11px;
+    margin-left: 0;
+  }
+  .grid .days .cell .slot-title {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+}
+@container (max-height:44px) {
+  .grid .days .cell:has(.slot-duty) .slot {
+    display: none;
+  }
+}
+@container (max-width:92px) {
+  .cell .day-icons:has(> :nth-child(3)) .day-symbol {
+    display: none;
+  }
+  .cell .day-icons {
+    gap: 2px;
+  }
+  .cell .number,
+  .cell.today .number {
+    width: 21px;
+    height: 21px;
+    font-size: 13px;
+  }
+  .grid .days .cell .slot-title {
+    font-size: 11.5px;
+  }
+  .grid .days .cell .slot-time {
+    font-size: 10.5px;
+  }
+  .grid .days .cell .slot-duty {
+    font-size: 11px;
+  }
+  .cell .slot-duty svg {
+    display: none;
+  }
+}
+@container (max-width:67px) {
+  .grid .days .cell .slot-time,
+  .cell .day-symbol {
+    display: none;
+  }
+  .grid .days .cell .slot-title,
+  .grid .days .off .slot-title {
+    font-size: 10px;
+  }
+  .cell .day-icons svg {
+    width: 12px;
+  }
+  .cell .date-row {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .cell .number,
+  .cell.today .number {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+    margin-left: 0;
+  }
+}
+/* The picture, agenda and totals share one fixed-height side column. */
+.dashboard aside {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1.08fr) minmax(0, 1.19fr) auto;
+  gap: clamp(10px, 1.85vh, 22px);
+}
+.dashboard .hero {
+  min-height: 0;
+  height: 100%;
+  border-radius: 20px;
+  container-type: size;
+}
+.dashboard .hero-content {
+  padding: clamp(13px, 2.4vh, 30px) clamp(14px, 1.62vw, 28px);
+  justify-content: flex-start;
+  align-items: flex-start;
+  background:
+    linear-gradient(90deg, #18125457, #18125400 96%), linear-gradient(0deg, #181549a6, transparent 58%);
+}
+.hero .kicker {
+  padding: 0;
+  font-weight: 550;
+  letter-spacing: 0.05px;
+  background: none;
+  font-size: clamp(12px, 1vw, 15px);
+  color: #edefff;
+}
+.hero #countdown {
+  font-size: clamp(23px, 10.6cqw, 42px);
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  margin-top: 4px;
+  line-height: 1.23;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 7px #22165644;
+}
+.hero .hero-description {
+  margin-top: auto;
+  min-width: 0;
+  max-width: 100%;
+  text-shadow: 0 1px 5px #1c145990;
+}
+.dashboard .hero h2 {
+  font-size: clamp(19px, 6.6cqw, 26px);
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.dashboard .hero-date {
+  font-size: clamp(12px, 4.35cqw, 16px);
+  line-height: 1.3;
+}
+@container (max-height:158px) {
+  .dashboard .hero-content {
+    padding-block: 12px;
+  }
+  .hero #countdown {
+    margin-top: 0;
+    font-size: 23px;
+  }
+  .dashboard .hero h2 {
+    font-size: 17px;
+    margin-bottom: 1px;
+  }
+  .dashboard .hero-date {
+    font-size: 12px;
+  }
+}
+.agenda,
+.totals {
+  padding: clamp(12px, 1.9vh, 23px) clamp(14px, 1.45vw, 26px);
+}
+.agenda {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: size;
+}
+.agenda .line h3,
+.totals strong {
+  font-size: clamp(15px, 1.22vw, 19px);
+  letter-spacing: -0.15px;
+}
+.agenda .line .ib {
+  margin: -5px -5px -5px 0;
+  width: 30px;
+  height: 30px;
+}
+.agenda-sub {
+  font-size: 13px;
+  margin: 4px 0;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.agenda-tasks {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+.agenda-empty {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.agenda-empty .link {
+  padding: 0;
+}
+.agenda-empty svg {
+  margin-bottom: 3px;
+  color: var(--accent);
+}
+.check-row {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 9px;
+  font-size: 14px;
+  padding: 10px 0;
+  min-height: 0;
+}
+.check-row + .check-row {
+  border-top: 1px solid var(--line);
+}
+.check-row:hover {
+  color: var(--current);
+}
+.check-row b {
+  font-size: 12px;
+  background: var(--soft);
+  color: var(--current);
+  border-radius: 7px;
+  padding: 4px 6px;
+  white-space: nowrap;
+}
+.check-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.check-text small {
+  display: block;
+  font-size: 12px;
+}
+.check-box {
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--muted);
+  color: transparent;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  transition:
+    background 0.16s,
+    border 0.16s,
+    transform 0.15s;
+}
+.check-box svg {
+  stroke-width: 2.6;
+}
+.check-row:hover .check-box {
+  transform: scale(1.09);
+  border-color: var(--accent);
+}
+.check-row.done .check-box {
+  background: #198661;
+  border-color: #198661;
+  color: white;
+}
+.check-row.done .check-text {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.check-row.done b {
+  background: var(--raised);
+  color: var(--muted);
+}
+.check-row.small-check {
+  padding-block: 0;
+  flex: 1;
+  max-height: 52px;
+  font-size: 14px;
+}
+.small-check .check-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (min-width: 741px) and (min-height: 790px), (min-width: 741px) and (max-height: 599px) {
+  .small-check .check-text {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.2;
+  }
+}
+.personal-row .single-check {
+  width: 26px;
+  flex-shrink: 0;
+  justify-content: center;
+}
+.personal-row:has(.done) > .grow {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.pager.row {
+  align-self: center;
+  gap: 4px;
+}
+.pager .ib {
+  height: 24px;
+  width: 26px;
+}
+@container (max-height:139px) {
+  .agenda .agenda-empty svg {
+    display: none;
+  }
+  .agenda .agenda-empty,
+  .agenda .agenda-empty .link {
+    font-size: 13px;
+  }
+  .agenda .agenda-sub {
+    font-size: 12px;
+    margin: 2px 0;
+  }
+  .agenda .check-row {
+    font-size: 13px;
+  }
+}
+.totals {
+  display: block;
+  text-align: left;
+  min-width: 0;
+  grid-column: auto;
+}
+.totals:hover {
+  background: var(--surface);
+  box-shadow: 0 3px 14px #443f9317;
+}
+.totals .line {
+  color: var(--ink);
+}
+.totals .line svg {
+  color: var(--accent);
+}
+.total-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: clamp(6px, 1.2vh, 16px);
+  gap: 8px;
+}
+.total-row > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.total-row b {
+  font-size: clamp(19px, 1.75vw, 27px);
+  letter-spacing: -0.5px;
+}
+.total-row small {
+  font-size: clamp(11px, 0.92vw, 14px);
+}
+/* Long user-created lists scroll inside their own pane, never the main window. */
+.editor,
+.editor.alerts,
+.editor.duties,
+.editor.leave-page {
+  min-height: 0;
+  align-items: stretch;
+  gap: var(--space);
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.editor.alerts,
+.editor.leave-page {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+.editor > * {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.editor .stack {
+  gap: 14px;
+}
+.editor > .stack > .block {
+  flex-shrink: 0;
+}
+.editor .block {
+  padding: clamp(15px, 1.75vw, 30px);
+}
+.editor .block .field {
+  margin: 14px 0;
+  gap: 6px;
+}
+.editor .hint {
+  margin-top: 16px;
+  padding: 12px;
+  font-size: 13px;
+}
+.editor .order {
+  margin: 12px 0;
+  max-height: 25vh;
+  overflow: auto;
+}
+.editor .step select {
+  max-width: 123px;
+}
+.editor .segments {
+  margin: 13px 0;
+}
+.editor .segments .segment {
+  font-size: 14px;
+}
+.editor .alarm-head {
+  margin: 15px 0;
+}
+.editor .alarm-items,
+.personal-list,
+.shift-list {
+  overflow: auto;
+}
+.editor .alarm-items {
+  max-height: 23vh;
+}
+.editor .task-items {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+@media (min-width: 741px) {
+  .editor.duties .stack > .task-panel {
+    min-height: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .editor.duties .task-panel > :not(.task-items) {
+    flex: none;
+  }
+  .editor.duties .stack > .duty-list {
+    min-height: 115px;
+    flex-shrink: 1;
+    overflow: auto;
+  }
+  .editor.duties .duty-list > .line:first-child {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    z-index: 1;
+  }
+  .editor.duties .stack > .assign {
+    min-height: 150px;
+    overflow: auto;
+    flex-shrink: 1;
+  }
+  .editor.duties .task-panel h2 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .editor.duties .stack > .task-panel .hint {
+    margin-top: auto;
+  }
+  .editor.duties .task-items {
+    margin-bottom: 10px;
+  }
+}
+input[type='range']#transparency {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+  border: none;
+  background: none;
+  min-height: 20px;
+  outline-offset: 3px;
+}
+#alphaValue {
+  color: var(--current);
+}
+.pop-settings .monitor {
+  padding: 8px;
+  margin: 15px 0;
+  height: clamp(90px, 18vh, 182px);
+}
+.pop-settings .screen {
+  height: 100%;
+  width: auto;
+  aspect-ratio: 1.85;
+  border-width: 3px;
+}
+.pop-settings .sample {
+  padding: 5px;
+  gap: 4px;
+  transition: opacity 0.1s;
+}
+.pop-settings .two {
+  gap: 11px;
+}
+.pop-settings .two .field {
+  margin-block: 0;
+}
+.personal-row {
+  padding: 12px 0;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.personal-row .grow {
+  text-align: left;
+}
+.personal-row b {
+  color: var(--current);
+}
+.personal-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.personal-row .row:hover {
+  color: var(--accent);
+}
+.master-alarm {
+  margin-top: 14px;
+}
+dialog {
+  max-height: calc(100dvh - 26px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog .day-duty p,
+dialog .day-duty small {
+  font-size: 13px;
+}
+dialog .stats {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+* {
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+}
+@media (max-width: 1260px) {
+  .top .status {
+    display: none;
+  }
+  .top .nav {
+    padding-inline: 10px;
+  }
+  .grid .days .cell {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 1100px) {
+  :root {
+    --padding: 18px;
+  }
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr) 254px;
+  }
+  .grid .days {
+    gap: 5px;
+  }
+  .top .nav {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .editor .block {
+    padding: 16px;
+  }
+  .editor .field {
+    font-size: 13px;
+  }
+  .editor .segments .segment {
+    font-size: 13px;
+  }
+  .top .brand {
+    font-size: 22px;
+  }
+  .top .brand svg {
+    width: 32px;
+  }
+  .top {
+    gap: 10px;
+  }
+  .heading .month {
+    font-size: 23px;
+  }
+}
+@media (max-width: 960px) {
+  :root {
+    --padding: 12px;
+    --space: 11px;
+  }
+  .top,
+  .top nav {
+    flex-wrap: nowrap;
+  }
+  .top .nav {
+    height: 36px;
+    font-size: 12px;
+    gap: 4px;
+    padding-inline: 6px;
+    flex-direction: row;
+  }
+  .top .nav svg {
+    width: 15px;
+    height: 15px;
+  }
+  .top .brand {
+    font-size: 20px;
+    gap: 6px;
+  }
+  .top .brand svg {
+    width: 28px;
+  }
+  .top nav {
+    gap: 2px;
+    order: 0;
+    width: auto;
+  }
+  .top .tools {
+    gap: 2px;
+  }
+  .top .ib {
+    width: 30px;
+  }
+  .top .ib svg {
+    width: 18px;
+    height: 18px;
+  }
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr) 221px;
+  }
+  .dashboard .hero-date {
+    font-size: 11.5px;
+  }
+  .dashboard .hero-content {
+    padding-inline: 13px;
+  }
+  .grid .days .cell {
+    padding-inline: 5px;
+    border-radius: 10px;
+  }
+  .calendar-col .grid {
+    padding: 0 6px 6px;
+    border-radius: 14px;
+  }
+  .calendar-col .legend {
+    font-size: 10px;
+    gap: 8px;
+  }
+  .calendar-col .legend span {
+    gap: 4px;
+  }
+  .calendar-col .legend span svg {
+    width: 13px;
+  }
+  .editor .block {
+    padding: 12px;
+  }
+  .editor .block h2 {
+    font-size: 17px;
+  }
+  .editor .hint {
+    font-size: 12px;
+  }
+  .editor .block select {
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+  .editor .reminder {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .editor .row.lead {
+    gap: 5px;
+  }
+  .lead input[type='number'] {
+    width: 75px;
+  }
+  .editor .task-item .ib {
+    width: 26px;
+  }
+  .editor .task-head .compact {
+    font-size: 12px;
+  }
+  .editor .task-item {
+    font-size: 13px;
+  }
+  .editor .task-item .task-open {
+    gap: 5px;
+  }
+  .editor .task-item .switch {
+    margin-right: 3px;
+  }
+  .editor .item {
+    gap: 5px;
+  }
+  .editor .item .ib {
+    width: 27px;
+  }
+  .editor .link {
+    font-size: 13px;
+  }
+  .editor .tile {
+    height: 36px;
+    width: 36px;
+  }
+  .editor .step select {
+    max-width: 107px;
+  }
+  .editor .btn.compact {
+    font-size: 12px;
+  }
+  .totals,
+  .agenda {
+    padding-inline: 12px;
+  }
+  .total-row b {
+    font-size: 18px;
+  }
+  .total-row small {
+    font-size: 11px;
+  }
+  .agenda .line h3 {
+    font-size: 14px;
+  }
+  .agenda .check-row {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .agenda .check-row b {
+    font-size: 11px;
+  }
+  .agenda .check-box {
+    width: 17px;
+    height: 17px;
+  }
+  .agenda .agenda-sub {
+    font-size: 12px;
+  }
+}
+@media (max-width: 830px) {
+  .top .nav svg {
+    display: none;
+  }
+  .top .nav {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .top {
+    padding-top: 0;
+  }
+  .heading,
+  .commands {
+    width: auto;
+    gap: 8px;
+  }
+  .pagehead .btn {
+    font-size: 13px;
+    padding-inline: 11px;
+  }
+  .calendar-col .legend {
+    display: none;
+  }
+  .grid .days,
+  .grid.has-duties .days {
+    gap: 4px;
+  }
+  .calendar-col .week span {
+    padding: 0;
+  }
+  .editorhead p {
+    display: none;
+  }
+  .editor,
+  .editor.duties,
+  .editor.alerts,
+  .editor.leave-page {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  }
+  .editor .segment {
+    padding-inline: 2px;
+  }
+}
+@media (max-height: 760px) {
+  main.shell {
+    padding-bottom: 12px;
+  }
+  main .pagehead {
+    padding: 13px 0;
+  }
+  .grid .days .cell {
+    padding-block: 6px;
+    gap: 2px;
+  }
+  .grid .days,
+  .grid.has-duties .days {
+    row-gap: 5px;
+  }
+  .calendar-col .grid {
+    padding-bottom: 9px;
+  }
+  .editor .block {
+    padding: 14px;
+  }
+  .editor .block .field {
+    margin: 11px 0;
+    gap: 5px;
+  }
+  .editor .block .two .field {
+    margin-block: 0;
+  }
+  .editor .hint {
+    margin-top: 11px;
+    padding: 9px 11px;
+    font-size: 12px;
+  }
+  .editor .block h2 {
+    font-size: 18px;
+  }
+  .editor .block h3 {
+    font-size: 15px;
+  }
+  .editor .block .item {
+    padding: 10px 0;
+  }
+  .editor .segments {
+    margin: 9px 0;
+  }
+  .editor .step {
+    padding-block: 2px;
+  }
+  .editor .task-head {
+    margin: 9px 0 0;
+    padding-top: 12px;
+  }
+  .editor .stack {
+    gap: 10px;
+  }
+  .editor .duty-pick {
+    padding-block: 7px;
+  }
+  .editor .duty-list .line:first-child {
+    margin-bottom: 6px;
+  }
+  .editor .duty-row {
+    margin-top: 2px;
+  }
+  .editor p {
+    font-size: 13px;
+  }
+  .editor .reminder {
+    min-height: 48px;
+    padding: 9px 0;
+  }
+  .editor .order,
+  .editor .alarm-head {
+    margin: 8px 0;
+  }
+  .editor .field input:not([type='range']),
+  .editor .field select {
+    min-height: 35px;
+    padding-block: 6px;
+  }
+  .editor .btn.compact {
+    min-height: 31px;
+    padding-block: 6px;
+  }
+  .editor .monitor {
+    height: clamp(74px, 14vh, 111px);
+    margin: 11px 0;
+  }
+  .editor .alpha {
+    gap: 3px;
+  }
+  .editor .file {
+    padding: 10px;
+  }
+  .editor .no-tasks {
+    padding: 18px 5px;
+  }
+  .editor .pop-settings .two .field {
+    margin: 0;
+  }
+  .editor .pop-settings > .field:last-child {
+    margin-bottom: 0;
+  }
+  .editor .pop-settings .two select {
+    font-size: 13px;
+  }
+}
+@media (max-height: 650px) {
+  .calendar-col .legend,
+  .editor .hint,
+  .editorhead p,
+  .editor .no-tasks svg {
+    display: none;
+  }
+  .editor .block .field {
+    margin: 8px 0;
+  }
+  .editor .block {
+    padding: 12px;
+  }
+  .editor .segments .segment {
+    padding-block: 7px;
+  }
+  .editor .stack {
+    gap: 8px;
+  }
+  .editor .duty-row .index {
+    height: 26px;
+    width: 26px;
+  }
+  .editor .duty-row small {
+    display: none;
+  }
+  .editor .duty-pick {
+    font-size: 14px;
+  }
+  .editor .duty-row {
+    margin-top: 1px;
+  }
+  .editor .duty-list .line:first-child {
+    margin-bottom: 5px;
+  }
+  .editor .task-item {
+    padding: 8px 0;
+  }
+  .editor .monitor {
+    height: 74px;
+    margin: 7px 0;
+    padding: 5px;
+  }
+  .editor .screen {
+    border-width: 2px;
+  }
+  .editor .sample {
+    padding: 3px;
+  }
+  .editor .sample i,
+  .editor .sample b {
+    width: 28px;
+  }
+  .editor .alarm {
+    margin-top: 5px;
+  }
+  .editor .alarm input[type='time'] {
+    width: 114px;
+  }
+  .editor .field input:not([type='range']),
+  .editor .field select,
+  .editor .step select {
+    min-height: 31px;
+    padding-block: 4px;
+  }
+  .editor .block h2 {
+    font-size: 16px;
+  }
+  .editor .btn.compact {
+    font-size: 12px;
+    padding: 5px 8px;
+    min-height: 27px;
+  }
+  .editor .step {
+    padding-block: 0;
+  }
+  .editor .step select {
+    min-height: 26px;
+  }
+  .editor .field .row.wrap,
+  .editor .order {
+    gap: 5px;
+  }
+  .editor .order {
+    max-height: 18vh;
+  }
+  .editor .chip {
+    font-size: 12px;
+    padding: 4px 8px;
+    min-height: 27px;
+  }
+  .editor .reminder {
+    min-height: 42px;
+    padding-block: 5px;
+  }
+  .editor .lead input {
+    min-height: 32px;
+    padding-block: 5px;
+  }
+  .editor .alarm-head {
+    margin-block: 4px;
+  }
+  .editor .alarm input[type='time'],
+  .editor .alarm select {
+    padding-block: 5px;
+    min-height: 33px;
+  }
+  main .pagehead {
+    padding-block: 9px;
+  }
+  .top {
+    height: 49px;
+  }
+  .top .nav {
+    height: 34px;
+  }
+  .pagehead .btn,
+  .commands .ib,
+  .heading .steps .ib {
+    min-height: 34px;
+    height: 34px;
+    padding-block: 5px;
+  }
+  .calendar-col .week {
+    height: 29px;
+    font-size: 12px;
+  }
+  .grid .days .cell {
+    padding-block: 4px;
+  }
+  .totals,
+  .agenda {
+    padding-block: 10px;
+  }
+  .dashboard aside {
+    gap: 9px;
+  }
+  .total-row b {
+    font-size: 18px;
+  }
+  .total-row small {
+    font-size: 11px;
+  }
+  .total-row {
+    margin-top: 4px;
+  }
+  .agenda .agenda-empty svg {
+    display: none;
+  }
+  .agenda .line h3,
+  .totals strong {
+    font-size: 14px;
+  }
+  .agenda .agenda-empty .link,
+  .agenda .agenda-empty span {
+    font-size: 12px;
+  }
+}
+@media (max-height: 550px) {
+  .grid .days .cell {
+    gap: 1px;
+    padding-block: 3px;
+  }
+  .calendar-col .grid {
+    padding-bottom: 6px;
+  }
+  .totals > .line {
+    display: none;
+  }
+  .total-row {
+    margin: 0;
+  }
+  .editor .pop-settings:has(#monitorSelect):has(.file) .monitor {
+    display: none;
+  }
+  .editor .alert-list > p {
+    display: none;
+  }
+  .editor .assign small {
+    display: none;
+  }
+  .editor .assign .field,
+  .editor .assign p {
+    margin-bottom: 0;
+  }
+  .editor.duties .stack > .task-panel + section p {
+    display: none;
+  }
+  .duty-empty {
+    min-height: 0;
+  }
+}
+@media (max-width: 740px) {
+  .top {
+    height: 78px;
+    flex-wrap: wrap;
+    gap: 0;
+    align-content: space-around;
+  }
+  .top nav {
+    order: 3;
+    width: 100%;
+    height: auto;
+    justify-content: space-around;
+  }
+  .top .nav {
+    height: 30px;
+    font-size: clamp(9px, 2.4vw, 12px);
+    padding-inline: 4px;
+  }
+  .top .nav svg {
+    display: none;
+  }
+  .top .tools {
+    gap: 6px;
+  }
+  .top .brand {
+    font-size: 19px;
+  }
+  .heading .month {
+    font-size: clamp(16px, 4.2vw, 21px);
+  }
+  .heading .btn {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  .commands .ib,
+  .commands .btn {
+    display: none;
+  }
+  .commands .btn.primary {
+    display: flex;
+    font-size: 0;
+    width: 33px;
+    height: 33px;
+    min-height: 0;
+    padding: 0;
+  }
+  .heading .steps .ib,
+  .heading .btn {
+    height: 32px;
+    min-height: 32px;
+    padding-block: 3px;
+  }
+  .heading .steps .ib {
+    width: 28px;
+  }
+  .dashboard {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(115px, 20vh);
+  }
+  .dashboard aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr;
+    gap: 8px;
+  }
+  .dashboard .totals {
+    display: none;
+  }
+  .dashboard .hero h2 {
+    font-size: 16px;
+  }
+  .dashboard .hero-date {
+    font-size: 10px;
+  }
+  .dashboard .hero-content {
+    padding: 10px;
+  }
+  .dashboard .hero #countdown {
+    font-size: 18px;
+  }
+  .hero .kicker {
+    font-size: 10px;
+  }
+  .dashboard .agenda {
+    padding: 10px;
+  }
+  .agenda .line h3 {
+    font-size: 12px;
+  }
+  .agenda .agenda-empty svg {
+    display: none;
+  }
+  .agenda .agenda-sub {
+    font-size: 10px;
+  }
+  .agenda .check-row.small-check {
+    font-size: 11px;
+  }
+  .agenda .check-row b {
+    font-size: 10px;
+    padding: 3px;
+  }
+  .agenda .check-row .check-box {
+    width: 14px;
+    height: 14px;
+    border-radius: 5px;
+  }
+  .grid .days .cell {
+    padding-inline: 3px;
+    border-radius: 8px;
+  }
+  .grid .days .cell .slot {
+    align-items: flex-start;
+  }
+  .grid .days .cell .slot-title,
+  .grid .days .cell .slot-time,
+  .grid .days .cell .slot-duty {
+    font-size: 10px;
+  }
+  .grid .days .cell .slot-duty {
+    justify-content: flex-start;
+  }
+  .grid .days .cell .day-symbol {
+    display: none;
+  }
+  .editor,
+  .editor.alerts,
+  .editor.duties,
+  .editor.leave-page {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .editor > * {
+    flex: none;
+    overflow: visible;
+  }
+  .editorhead h1 {
+    font-size: 19px;
+  }
+  .editorhead .btn {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slide-next .cell,
+  .slide-prev .cell {
+    animation: month-in 0.21s cubic-bezier(0.17, 0.8, 0.27, 1) backwards;
+    animation-delay: calc(var(--column) * 12ms);
+  }
+  .slide-next {
+    --slide: 14px;
+  }
+  .slide-prev {
+    --slide: -14px;
+  }
+  .slide-prev .cell {
+    animation-delay: calc((6 - var(--column)) * 12ms);
+  }
+  dialog[open] {
+    animation: dialog-in 0.17s ease-out;
+  }
+  .scenery .clouds {
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+  .scenery g:first-of-type circle:nth-child(3n) {
+    animation: twinkle 3s ease-in-out infinite alternate;
+  }
+  .scenery g:first-of-type circle:nth-child(5n) {
+    animation: twinkle 4s ease-in-out infinite alternate-reverse;
+  }
+  .check-row.done .check-box svg {
+    animation: confirm 0.19s ease-out;
+  }
+  .nav.active .icon {
+    animation: confirm 0.22s ease-out;
+  }
+  .switch span:after {
+    transition: transform 0.19s cubic-bezier(0.25, 0.95, 0.45, 1.25);
+  }
+}
+@keyframes month-in {
+  from {
+    opacity: 0.42;
+    transform: translateX(var(--slide));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0.3;
+    transform: translateY(7px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes drift {
+  to {
+    transform: translateX(-20px);
+  }
+}
+@keyframes twinkle {
+  0% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 0.95;
+  }
+}
+@keyframes confirm {
+  from {
+    transform: scale(0.6);
+    opacity: 0.2;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+/* Fit everyday forms even when the Windows taskbar leaves little height. */
+@media (max-height: 700px) {
+  dialog {
+    width: min(545px, 94vw);
+  }
+  dialog form {
+    padding: 18px 22px;
+  }
+  dialog h2 {
+    font-size: 19px;
+  }
+  dialog .field {
+    margin: 12px 0;
+    gap: 5px;
+  }
+  dialog .two .field {
+    margin: 0;
+  }
+  dialog form > .line {
+    margin-bottom: 10px;
+  }
+  dialog form > .end {
+    margin-top: 14px;
+  }
+  dialog form > p {
+    font-size: 14px;
+    margin: 9px 0;
+    line-height: 1.35;
+  }
+  dialog form .field input,
+  dialog form .field select {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+  dialog .master-alarm {
+    margin-top: 10px;
+  }
+  dialog .detail {
+    padding: 12px;
+    margin: 10px 0;
+  }
+  dialog .day-duty {
+    padding-block: 10px;
+    margin-block: 10px;
+  }
+  dialog .check-row {
+    padding-block: 6px;
+  }
+}
+@media (max-height: 565px) {
+  dialog form {
+    padding: 13px 18px;
+    font-size: 14px;
+  }
+  dialog form > .line {
+    margin-bottom: 7px;
+  }
+  dialog form > p,
+  dialog .field {
+    font-size: 13px;
+    margin: 8px 0;
+  }
+  dialog form > .end {
+    margin-top: 10px;
+  }
+  dialog form .field input,
+  dialog form .field select {
+    min-height: 31px;
+    padding-block: 4px;
+  }
+  dialog form .btn {
+    min-height: 34px;
+    padding-block: 6px;
+  }
+  dialog .master-alarm {
+    margin-top: 7px;
+  }
+}
+@container (max-width:67px) {
+  .cell .day-icons .checked {
+    width: 12px;
+    height: 12px;
+  }
+  .cell .day-icons:has(.checked) > svg {
+    display: none;
+  }
+}

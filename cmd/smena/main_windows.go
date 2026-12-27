@@ -147,6 +147,7 @@ func main() {
 		return
 	}
 	defer h.pop.cleanup()
+	h.sess.Monitors = monitorChoices
 	h.sess.Test = func(c rota.Config, data []byte) error {
 		if len(h.pop.queue) > 0 && h.pop.queue[0].notice.Title == "Проверка уведомлений" {
 			h.pop.dismiss()
@@ -162,7 +163,8 @@ func main() {
 		if method == "smoke" && smoke {
 			c := h.sess.Plan.Config
 			c.Sound = "mute"
-			passed = body == "ok" && h.sess.Test(c, nil) == nil && win.IsWindowVisible(h.pop.hwnd)
+			c.Transparency = 35
+			passed = body == "ok" && h.sess.Test(c, nil) == nil && win.IsWindowVisible(h.pop.hwnd) && h.pop.checkOpacity(c.Transparency)
 			w.Dispatch(func() { win.DestroyWindow(h.window) })
 			return "ok"
 		}
@@ -187,7 +189,7 @@ func main() {
 		bootstrap = "document.documentElement.dataset.theme='dark';" + bootstrap
 	}
 	if smoke {
-		bootstrap += `.then(()=>window.smenaCall("smoke",document.querySelectorAll(".cell").length>=28 && document.querySelector(".today") ? "ok" : "failed"))`
+		bootstrap += `.then(()=>window.smenaCall("smoke",document.querySelectorAll(".cell").length>=28 && document.querySelector(".today") && document.querySelector("#countdown") && document.documentElement.scrollHeight<=innerHeight+1 ? "ok" : "failed"))`
 	}
 	w.SetHtml(page.HTML(bootstrap))
 	if win.SetTimer(h.window, checkTimer, 3000, 0) == 0 {
@@ -250,6 +252,10 @@ func (h *host) menu() {
 // network services are needed to deliver notifications while hidden.
 func (h *host) proc(hwnd win.HWND, msg uint32, wp, lp uintptr) uintptr {
 	switch msg {
+	case win.WM_DISPLAYCHANGE:
+		if len(h.pop.queue) > 0 {
+			_ = h.pop.present(false)
+		}
 	case win.WM_TIMER:
 		if wp == checkTimer {
 			h.check()

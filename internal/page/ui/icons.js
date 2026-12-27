@@ -60,7 +60,7 @@ function scenery(night) {
  <g fill="#fff">${stars}<path d="m221 30 1.3 4.7L227 36l-4.7 1.3L221 42l-1.3-4.7L215 36l4.7-1.3Z"/></g>
  <circle cx="272" cy="70" r="73" fill="url(#glow)"/>
  ${night ? '<path fill="#fff8d8" d="M275 41a30 30 0 1 0 26 44 31 31 0 0 1-26-44Z"/>' : '<circle cx="272" cy="70" r="26" fill="#ffda91"/><circle cx="272" cy="70" r="36" fill="#ffe4c5" opacity=".14"/>'}
- <path d="M181 98h97l-36-3-7-5-21 1-11 5ZM272 86h68V73l-22 6-18-1-8 5Z" fill="#fff" opacity=".22"/>
+ <path class="clouds" d="M181 98h97l-36-3-7-5-21 1-11 5ZM272 86h68V73l-22 6-18-1-8 5Z" fill="#fff" opacity=".22"/>
  <path fill="#9283ed" d="m0 154 36-26 20 9 25-12 54 28 59-37 18 8 17-11 18 6 35-20 27 16 31-4v115H0Z"/>
  <path fill="#7166d8" d="m0 171 70-26 45 12 60-10 43-16 34 8 50-16 38-25v128H0Z"/>
  <path fill="#4e4bbc" d="m0 179 36-22 32 7 28-8 56 10 31-9 52-7 36-20 26 3 43-23v116H0Z"/>

@@ -12,32 +12,6 @@ function slotDuty(d) {
   if (!duty) return '';
   return `<span class="slot-duty">${icon('duty', 14)}<span class="truncate">${esc(duty.name)}</span></span>`;
 }
-function dutyDetail(d) {
-  const duty = dutyFor(d);
-  if (!duty) return '';
-  return `<section class="day-duty"><div class="line"><h3>${icon('duty')} ${esc(duty.name)}</h3>
- ${ib('openDuty:' + duty.id, 'Настроить дежурство', 'edit')}</div>
- ${d.tasks.map((t) => `<div class="row brief-task"><b>${t.time}${t.nextDay ? ' +1' : ''}</b><span class="grow">${esc(t.text)}</span>${!t.enabled ? '<small>Выкл.</small>' : ''}</div>`).join('') || '<p>На эту смену задач нет.</p>'}
- ${d.tasks.some((t) => t.nextDay) ? '<small>+1 означает следующий календарный день.</small>' : ''}</section>`;
-}
-function upcomingDuty() {
-  const d = view.upcoming[0],
-    duty = dutyFor(d);
-  if (!duty) return '';
-  const tasks = d.tasks.filter((t) => t.enabled);
-  return `<section class="panel mini duty-summary"><div class="line"><h3>Дежурство</h3>${ib('openDuty:' + duty.id, 'Настроить дежурство', 'arrow')}</div>
- <div class="row summary-name">${icon('duty', 19)}<strong class="truncate" title="${esc(duty.name)}">${esc(duty.name)}</strong></div>
- ${
-   tasks
-     .slice(0, 3)
-     .map(
-       (t) =>
-         `<div class="row brief-task"><b>${t.time}${t.nextDay ? ' +1' : ''}</b><span class="truncate" title="${esc(t.text)}">${esc(t.text)}</span></div>`,
-     )
-     .join('') || '<p>На эту смену задач нет.</p>'
- }
- ${tasks.length > 3 ? '<p>Ещё задач — ' + (tasks.length - 3) + '</p>' : ''}</section>`;
-}
 function assignments() {
   const byShift = draft.dutyMode === 'shift';
   return `<section class="panel block assign">
@@ -93,7 +67,7 @@ function taskPanel(d) {
  <div class="row">${ib('duty:edit', 'Переименовать', 'edit')}${ib('deleteDuty', 'Удалить дежурство', 'trash', 'delete')}</div></div>
  <div class="line task-head"><h3>Задачи</h3>${action('task:new', 'Добавить задачу', 'plus', 'btn primary compact')}</div>
  ${!shifts.length ? '<p class="warn">Назначьте это дежурство хотя бы одной смене из графика.</p>' : ''}
- ${
+ <div class="task-items">${
    d.tasks
      .map(
        (t, i) => `<div class="line task-item">
@@ -105,7 +79,7 @@ function taskPanel(d) {
      .join('') ||
    `<div class="no-tasks">${icon('alarm', 33)}<h3>Когда напомнить о деле?</h3><p>Например, в 10:30 проверить температуру плиты.</p></div>`
  }
- <div class="hint">${icon('info')} Задачи повторяются только на этом дежурстве и в часы смены. Для ночной смены время после полуночи переносится на следующий день.</div>
+ </div><div class="hint">${icon('info')} Задачи повторяются только на этом дежурстве и в часы смены. Для ночной смены время после полуночи переносится на следующий день.</div>
  </section>
  <section class="panel block"><div class="line"><h3>Все уведомления</h3>${toggle('id="enabled"', draft.enabled, 'Все уведомления')}</div>
  <p>${draft.enabled ? 'Напоминания о задачах, сменах и будильники включены.' : 'Общий переключатель выключен. Включите его и сохраните настройки, чтобы получать напоминания.'}</p>

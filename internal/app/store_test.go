@@ -136,3 +136,37 @@ func TestTaskHistoryRestart(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestChecklistPersistsAcrossRestart(t *testing.T) {
+	st := Store{Dir: t.TempDir()}
+	now := time.Now()
+	s, err := st.Load(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.Plan.Config
+	c.Shifts[0].Alarms = []rota.Alarm{{Time: "15:00"}}
+	c.Monitor = "second"
+	c.Transparency = 35
+	data, _ := json.Marshal(update{Config: c})
+	if _, err = s.Call("save", string(data)); err != nil {
+		t.Fatal(err)
+	}
+	key := s.Plan.Day(now).Checks[0].Key
+	data, _ = json.Marshal(map[string]any{"key": key, "done": true})
+	if _, err = s.Call("complete", string(data)); err != nil {
+		t.Fatal(err)
+	}
+	s, err = st.Load(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Plan.Day(now).Checks[0].Done || s.Plan.Monitor != "second" || s.Plan.Transparency != 35 {
+		t.Fatal("lost settings")
+	}
+	s.Save = func(rota.Config, []byte) error { return os.ErrPermission }
+	data, _ = json.Marshal(map[string]any{"key": key, "done": false})
+	if _, err = s.Call("complete", string(data)); err == nil || !s.Plan.Day(now).Checks[0].Done {
+		t.Fatal("failed write changed state")
+	}
+}

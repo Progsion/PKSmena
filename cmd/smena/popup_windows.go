@@ -10,6 +10,7 @@ import (
 	"github.com/lxn/win"
 	"golang.org/x/sys/windows"
 
+	"smena/internal/display"
 	"smena/internal/rota"
 )
 
@@ -83,7 +84,7 @@ func (p *popup) init(icon win.HICON) error {
 	if win.RegisterClassEx(&wc) == 0 {
 		return errors.New("Не удалось зарегистрировать окно напоминаний.")
 	}
-	p.hwnd = win.CreateWindowEx(win.WS_EX_TOOLWINDOW|win.WS_EX_TOPMOST|win.WS_EX_NOACTIVATE, class, ptr("Смена · уведомление"), win.WS_POPUP|win.WS_BORDER, 0, 0, px(400), px(146), 0, 0, wc.HInstance, nil)
+	p.hwnd = win.CreateWindowEx(win.WS_EX_TOOLWINDOW|win.WS_EX_TOPMOST|win.WS_EX_NOACTIVATE|win.WS_EX_LAYERED, class, ptr("Смена · уведомление"), win.WS_POPUP|win.WS_BORDER, 0, 0, px(400), px(146), 0, 0, wc.HInstance, nil)
 	if p.hwnd == 0 {
 		return errors.New("Не удалось создать окно напоминаний.")
 	}
@@ -104,24 +105,15 @@ func (p *popup) add(a alert) error {
 }
 func (p *popup) present(withSound bool) error {
 	a := p.queue[0]
-	work := workArea()
+	work := popupArea(a.cfg.Monitor)
 	w, pad := px(406), px(18)
 	dc := win.GetDC(p.hwnd)
 	contentBottom := noticeText(dc, a.notice, true, a.cfg.Theme == "dark")
 	win.ReleaseDC(p.hwnd, dc)
 	h := contentBottom + px(52)
-	x, y := work.Right-w-pad, work.Bottom-h-pad
-	pos := a.cfg.Position
-	if pos == "tl" || pos == "bl" {
-		x = work.Left + pad
-	}
-	if pos == "tl" || pos == "tr" {
-		y = work.Top + pad
-	}
-	if pos == "center" {
-		x = (work.Left + work.Right - w) / 2
-		y = (work.Top + work.Bottom - h) / 2
-	}
+	x, y := display.Place(work, a.cfg.Position, w, h, pad)
+	// LWA_ALPHA applies to the whole window, including text and the icon.
+	setOpacity.Call(uintptr(p.hwnd), 0, uintptr(display.Alpha(a.cfg.Transparency)), 2)
 	win.SetWindowPos(p.hwnd, win.HWND_TOPMOST, x, y, w, h, win.SWP_SHOWWINDOW|win.SWP_NOACTIVATE)
 	win.InvalidateRect(p.hwnd, nil, false)
 	if a.cfg.Timeout > 0 {
@@ -132,6 +124,14 @@ func (p *popup) present(withSound bool) error {
 	}
 	return nil
 }
+
+// Used by the Windows integration test on the packaged executable.
+func (p *popup) checkOpacity(percent int) bool {
+	var alpha byte
+	ok, _, _ := user.NewProc("GetLayeredWindowAttributes").Call(uintptr(p.hwnd), 0, uintptr(unsafe.Pointer(&alpha)), 0)
+	return ok != 0 && alpha == display.Alpha(percent)
+}
+
 func (p *popup) dismiss() {
 	win.KillTimer(p.hwnd, 1)
 	if len(p.queue) <= 1 {

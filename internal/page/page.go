@@ -8,15 +8,24 @@ import (
 //go:embed ui/*
 var files embed.FS
 
-func part(name string) string {
-	b, err := files.ReadFile("ui/" + name)
-	if err != nil {
-		panic(err)
+func parts(names ...string) string {
+	var text []string
+	for _, name := range names {
+		b, err := files.ReadFile("ui/" + name)
+		if err != nil {
+			panic(err)
+		}
+		text = append(text, string(b))
 	}
-	return string(b)
+	return strings.Join(text, "\n")
 }
 
 // HTML is self-contained. No HTTP listener or network connection is used.
 func HTML(bootstrap string) string {
-	return strings.NewReplacer("/*STYLE*/", part("style.css")+"\n"+part("duties.css")+"\n"+part("theme.css"), "/*BOOT*/", bootstrap, "/*ICONS*/", part("icons.js"), "/*APP*/", part("app.js")+"\n"+part("duties.js")).Replace(part("index.html"))
+	return strings.NewReplacer(
+		"/*STYLE*/", parts("style.css", "duties.css", "theme.css", "desktop.css"),
+		"/*BOOT*/", bootstrap,
+		"/*ICONS*/", parts("icons.js"),
+		"/*APP*/", parts("app.js", "duties.js", "calendar.js", "notifications.js"),
+	).Replace(parts("index.html"))
 }
