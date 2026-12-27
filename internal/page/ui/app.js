@@ -54,6 +54,7 @@ let cfg,
   tab = 'calendar',
   month = iso(new Date()).slice(0, 7),
   audio = '',
+  alarmAudio = '',
   busy = false,
   toastTimer,
   dialogAction,
@@ -61,7 +62,7 @@ let cfg,
 let lastMinute = '',
   tickID = 0;
 const shift = (id, c = cfg) => c.shifts.find((s) => s.id === id);
-const changed = () => !!audio || JSON.stringify(cfg) !== JSON.stringify(draft);
+const changed = () => !!audio || !!alarmAudio || JSON.stringify(cfg) !== JSON.stringify(draft);
 async function call(method, body = '') {
   const resp = JSON.parse(await window.smenaCall(method, body));
   if (resp.error) throw new Error(resp.error);
@@ -154,7 +155,7 @@ function render() {
 function goTab(name) {
   tab = name;
   if (tab === 'bell') guard(updateMonitors)();
-  audio = '';
+  audio = alarmAudio = '';
   draft = structuredClone(cfg);
   render();
   window.scrollTo(0, 0);
@@ -176,8 +177,8 @@ async function save(next = structuredClone(draft), target = 'calendar') {
   if (busy) return;
   busy = true;
   try {
-    cfg = await call('save', JSON.stringify({ config: next, audio }));
-    audio = '';
+    cfg = await call('save', JSON.stringify({ config: next, audio, alarmAudio }));
+    audio = alarmAudio = '';
     draft = structuredClone(cfg);
     modal.close();
     tab = target;
@@ -510,12 +511,12 @@ function editLeave(index, date) {
 }
 function help() {
   showDialog(
-    'Смена · версия 0.3.0',
+    'Смена · версия 0.4.0',
     `<p>В «Графике смен» укажите названия, часы и первый день цикла. Порядок повторяется в обе стороны от этой даты.</p>
  <p>В «Дежурствах» добавьте свои обязанности, выберите порядок и задайте текст и время задач. Тему можно переключить значком солнца или луны.</p>
  <p>Кнопка «Будильник» работает и в выходной. Галочка у задачи отменяет сигнал только для одной смены. Повторное нажатие снимает отметку.</p>
- <p>В «Уведомлениях» включите общий переключатель, выберите время для каждой смены и нажмите «Сохранить».</p>
- <p>${window.browserPreview ? 'Это демо. Уведомления видны внутри страницы. Браузер может приостанавливать их в фоне. Данные хранятся отдельно от Windows-приложения.' : 'Закрытие окна сворачивает приложение в область уведомлений. Для полного выхода нажмите правой кнопкой на значок «Смена» и выберите «Выход». После перезагрузки запустите программу снова.'}</p>
+ <p>В «Уведомлениях» включите общий переключатель и настройте автозапуск в трее. На вкладке «Звуки» выберите файл и громкость для каждой группы. Нажмите «Сохранить».</p>
+ <p>${window.browserPreview ? 'Это демо. Уведомления видны внутри страницы. Браузер может приостанавливать их в фоне. Данные хранятся отдельно от Windows-приложения.' : 'Закрытие окна сворачивает приложение в область уведомлений. Для полного выхода нажмите правой кнопкой на значок «Смена» и выберите «Выход». Если автозапуск выключен, после перезагрузки откройте программу вручную.'}</p>
  <p>Календарь использует местное время. При выключенном компьютере и в режиме сна сигналы не звучат.</p>${action('cancel', 'Понятно', '', 'btn primary wide')}`,
   );
 }
@@ -641,8 +642,22 @@ async function handle(a) {
     case 'delAlarm':
       draft.shifts[i].alarms.splice(+n, 1);
       break;
+    case 'settingsPanel':
+      settingsPanel = key;
+      render();
+      if (key === 'popup') await updateMonitors();
+      return;
     case 'test':
-      if (checkFields()) await call('test', JSON.stringify({ config: draft, audio }));
+      if (checkFields())
+        await call(
+          'test',
+          JSON.stringify({
+            config: draft,
+            alarm: key === 'alarm',
+            audio: key === 'alarm' ? '' : audio,
+            alarmAudio: key === 'alarm' ? alarmAudio : '',
+          }),
+        );
       return;
     default:
       return handleDuty(op, key, n);
@@ -659,6 +674,11 @@ document.addEventListener(
 app.addEventListener('input', (e) => {
   const el = e.target,
     v = el.value;
+  if (el.id === 'volume' || el.id === 'alarmVolume') {
+    draft[el.id] = Number(v);
+    $('#' + el.id + 'Value').textContent = v + '%';
+    return;
+  }
   if (el.id === 'transparency') {
     draft.transparency = Number(v);
     $('#alphaValue').textContent = v + '%';
@@ -680,6 +700,11 @@ app.addEventListener(
   guard(async (e) => {
     const el = e.target,
       v = el.value;
+    if (el.id === 'autoStart') {
+      draft.autoStart = el.checked;
+      $('#startupHint').textContent = startupHint();
+      return;
+    }
     if (el.id === 'monitorSelect') {
       draft.monitor = v;
       return;
@@ -708,23 +733,30 @@ app.addEventListener(
       const [i, k] = el.dataset.lead.split(':'),
         s = draft.shifts[+i];
       s[k] = el.checked ? (k === 'close' ? Math.min(duration(s) - 1, 5) : 5) : -1;
-    } else if (['enabled', 'position', 'sound', 'timeout'].includes(el.id)) {
+    } else if (['enabled', 'position', 'sound', 'alarmSound', 'timeout'].includes(el.id)) {
       draft[el.id] = el.id === 'enabled' ? el.checked : el.id === 'timeout' ? +v : v;
-    } else if (el.id === 'soundFile') {
+    } else if (el.id === 'soundFile' || el.id === 'alarmSoundFile') {
       const f = el.files[0];
       if (!f) return;
       if (!/\.(mp3|wav)$/i.test(f.name) || f.size > 12 * 1024 * 1024 || !f.size)
         throw Error('Выберите непустой MP3 или WAV до 12 МБ.');
       const current = draft;
-      const data = await new Promise((ok, fail) => {
-        const reader = new FileReader();
-        reader.onload = () => ok(reader.result);
-        reader.onerror = () => fail(Error('Не удалось прочитать файл.'));
-        reader.readAsDataURL(f);
-      });
-      if (current !== draft) return;
-      draft.file = f.name;
-      audio = data.split(',')[1];
+      const alarm = el.id === 'alarmSoundFile';
+      busy = true;
+      try {
+        const data = await new Promise((ok, fail) => {
+          const reader = new FileReader();
+          reader.onload = () => ok(reader.result);
+          reader.onerror = reader.onabort = () => fail(Error('Не удалось прочитать файл.'));
+          reader.readAsDataURL(f);
+        });
+        if (current !== draft) return;
+        draft[alarm ? 'alarmFile' : 'file'] = f.name;
+        if (alarm) alarmAudio = data.split(',')[1];
+        else audio = data.split(',')[1];
+      } finally {
+        busy = false;
+      }
     } else return;
     render();
   }),

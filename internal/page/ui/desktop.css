@@ -535,7 +535,7 @@ main .editorhead {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   min-height: 0;
 }
 .agenda-empty {
@@ -814,7 +814,8 @@ main .editorhead {
     margin-bottom: 10px;
   }
 }
-input[type='range']#transparency {
+input[type='range']#transparency,
+.editor .volume-row input[type='range'] {
   width: 100%;
   accent-color: var(--accent);
   cursor: pointer;
@@ -1752,5 +1753,211 @@ dialog .stats {
   }
   .cell .day-icons:has(.checked) > svg {
     display: none;
+  }
+}
+/* Startup stays visible when switching between popup and sound settings. */
+.startup-row .row {
+  gap: 13px;
+}
+.startup-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--current);
+  background: var(--soft);
+  border-radius: 13px;
+  width: 42px;
+  height: 42px;
+}
+.startup-row p,
+.tone-group p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.startup-row .switch {
+  flex: none;
+}
+.editor .pop-settings .setting-tabs {
+  margin: clamp(12px, 2.1vh, 23px) 0;
+}
+.setting-tabs .segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.setting-tabs .segment svg {
+  width: 17px;
+  height: 17px;
+}
+.tone-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+}
+.tone-group h3 svg {
+  color: var(--current);
+}
+.tone-group + .tone-group {
+  border-top: 1px solid var(--line);
+  margin-top: clamp(15px, 3.3vh, 33px);
+  padding-top: clamp(15px, 3.3vh, 33px);
+}
+.tone-mode {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 16px;
+}
+.tone-mode.custom-mode {
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+}
+.tone-mode .file {
+  margin: 0;
+  min-width: 0;
+  padding: 7px 10px;
+  justify-content: center;
+  gap: 7px;
+  line-height: 1.25;
+}
+.tone-mode .file .truncate {
+  max-width: 100%;
+  min-width: 0;
+}
+.tone-mode .file:focus-within {
+  outline: 2px solid var(--current);
+}
+.volume-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-weight: 550;
+  font-size: 14px;
+}
+.volume-row.muted {
+  color: var(--muted);
+}
+.volume-row output {
+  min-width: 3.3em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--current);
+}
+.volume-row input {
+  min-width: 40px;
+  flex: 1;
+}
+.editor .volume-row input[type='range']:disabled {
+  cursor: default;
+}
+.pop-settings .monitor {
+  height: clamp(100px, 16vh, 200px);
+}
+.pop-settings .field.alpha {
+  margin-bottom: 0;
+}
+@media (max-width: 1110px) {
+  .startup-icon {
+    display: none;
+  }
+  .startup-row p,
+  .tone-group p {
+    font-size: 13px;
+  }
+  .tone-mode.custom-mode {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 7px;
+  }
+  .tone-mode .file {
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+  .tone-mode .file svg {
+    display: none;
+  }
+  .volume-row {
+    gap: 9px;
+    font-size: 13px;
+  }
+}
+@media (max-height: 760px) {
+  .editor .pop-settings .setting-tabs {
+    margin: 10px 0;
+  }
+  .startup-row p,
+  .tone-group p {
+    font-size: 13px;
+    margin: 2px 0 0;
+  }
+  .editor .tone-group + .tone-group {
+    margin-top: 18px;
+    padding-top: 18px;
+  }
+  .editor .tone-mode {
+    margin: 10px 0;
+  }
+  .editor .tone-mode select,
+  .editor .tone-mode .file {
+    min-height: 36px;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .editor .pop-settings .monitor {
+    height: 13vh;
+    margin: 9px 0;
+  }
+}
+@media (max-height: 650px) {
+  .editor .pop-settings .setting-tabs {
+    margin: 8px 0;
+  }
+  .editor .pop-settings .monitor {
+    height: 11vh;
+    margin: 6px 0;
+    padding: 4px;
+  }
+  .editor .pop-settings .tone-mode {
+    margin: 7px 0;
+  }
+  .editor .tone-mode select,
+  .editor .tone-mode .file {
+    min-height: 31px;
+    padding-block: 4px;
+  }
+  .editor .tone-group + .tone-group {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  .editor .pop-settings p {
+    font-size: 12px;
+  }
+  .editor .pop-settings .alpha {
+    margin-bottom: 0;
+  }
+  .startup-icon {
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (max-height: 575px) {
+  .editor .pop-settings:has(#monitorSelect) .monitor {
+    display: none;
+  }
+  .editor .pop-settings .startup-row p {
+    font-size: 11.5px;
+  }
+  .editor .pop-settings .segment {
+    padding-block: 5px;
+  }
+  .editor .tone-group + .tone-group {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  .editor .tone-group .tone-mode {
+    margin: 5px 0;
+  }
+  .editor .pop-settings .volume-row {
+    font-size: 12px;
   }
 }

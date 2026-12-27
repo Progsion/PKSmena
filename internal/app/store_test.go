@@ -69,13 +69,13 @@ func TestAudio(t *testing.T) {
 	c := rota.Default(time.Now())
 	c.Sound = "file"
 	c.File = "мой сигнал.wav"
-	if err := st.Save(c, []byte("not an audio file")); err == nil {
+	if err := st.Save(c, AudioFiles{Audio: []byte("not an audio file")}); err == nil {
 		t.Fatal("bad file accepted")
 	}
-	if err := st.Save(c, []byte("RIFF1234WAVEdata")); err != nil {
+	if err := st.Save(c, AudioFiles{Audio: []byte("RIFF1234WAVEdata")}); err != nil {
 		t.Fatal(err)
 	}
-	if path, err := st.Audio(c, nil, false); err != nil || filepath.Base(path) != "sound.wav" {
+	if path, err := st.Audio(c, false, nil, false); err != nil || filepath.Base(path) != "sound.wav" {
 		t.Error(path, err)
 	}
 }
@@ -115,7 +115,7 @@ func TestTaskHistoryRestart(t *testing.T) {
 	c.Enabled = true
 	c.Shifts[0].Open = -1
 	c.Duties = []rota.Duty{{ID: "hot", Name: "Плита", Tasks: []rota.Task{{ID: "abc", Text: "Проверить нагрев", Time: "12:00", Enabled: true}}}}
-	if err := st.Save(c, nil); err != nil {
+	if err := st.Save(c, AudioFiles{}); err != nil {
 		t.Fatal(err)
 	}
 	s, err := st.Load(now)
@@ -164,7 +164,7 @@ func TestChecklistPersistsAcrossRestart(t *testing.T) {
 	if !s.Plan.Day(now).Checks[0].Done || s.Plan.Monitor != "second" || s.Plan.Transparency != 35 {
 		t.Fatal("lost settings")
 	}
-	s.Save = func(rota.Config, []byte) error { return os.ErrPermission }
+	s.Save = func(rota.Config, AudioFiles) error { return os.ErrPermission }
 	data, _ = json.Marshal(map[string]any{"key": key, "done": false})
 	if _, err = s.Call("complete", string(data)); err == nil || !s.Plan.Day(now).Checks[0].Done {
 		t.Fatal("failed write changed state")

@@ -60,18 +60,21 @@ func captionTheme(hwnd win.HWND, theme string) {
 }
 
 type host struct {
-	store    app.Store
-	sess     *app.Session
-	window   win.HWND
-	previous uintptr
-	taskbar  uint32
-	tray     win.NOTIFYICONDATA
-	inTray   bool
-	pop      popup
+	store              app.Store
+	sess               *app.Session
+	window             win.HWND
+	previous           uintptr
+	taskbar            uint32
+	tray               win.NOTIFYICONDATA
+	inTray             bool
+	wantOpen, quitting bool
+	trayRetries        int
+	pop                popup
 }
 
 func main() {
 	runtime.LockOSThread()
+	trayStart := len(os.Args) == 2 && os.Args[1] == "--tray"
 	key := `Local\SmenaCalendar.62D2A516.1`
 	if smoke {
 		key += fmt.Sprint(os.Getpid())
@@ -81,7 +84,14 @@ func main() {
 		defer windows.CloseHandle(mutex)
 	}
 	if err == windows.ERROR_ALREADY_EXISTS {
-		if h := win.FindWindow(ptr("webview"), ptr(title)); h != 0 {
+		if trayStart {
+			return
+		}
+		h := win.FindWindow(ptr(trayClass), ptr(title))
+		if h == 0 {
+			h = win.FindWindow(ptr("webview"), ptr(title))
+		}
+		if h != 0 {
 			win.PostMessage(h, wakeMessage, 0, 0)
 		}
 		return
@@ -112,6 +122,28 @@ func main() {
 		message(fmt.Sprintf("Ошибка профиля %s\n%s", h.store.Dir, err))
 		return
 	}
+	if !smoke {
+		h.setupStartup()
+	}
+	defer h.stopBackground()
+	if err = h.startBackground(); err != nil {
+		message(err.Error())
+		return
+	}
+	if smoke {
+		if win.IsWindowVisible(h.tray.HWnd) || h.window != 0 {
+			message("Visible calendar at sign-in")
+		}
+		if !h.verifyBackgroundAlarm() {
+			message("Background alarm failed before WebView initialization")
+		}
+		if win.PostMessage(h.tray.HWnd, wakeMessage, 0, 0) == 0 {
+			message("Cannot open from tray")
+		}
+	}
+	if (trayStart || smoke) && !h.waitForOpen() {
+		return
+	}
 	if version, err := webviewloader.GetInstalledVersion(); err != nil || version == "" {
 		message("Для запуска нужен Microsoft Edge WebView2 Runtime. Установите его с сайта Microsoft и повторите запуск. Ссылка приведена в инструкции.")
 		return
@@ -130,33 +162,26 @@ func main() {
 	captionTheme(h.window, h.sess.Plan.Theme)
 	win.MoveWindow(h.window, work.Left+(work.Right-work.Left-width)/2, work.Top+(work.Bottom-work.Top-height)/2, width, height, true)
 	w.SetSize(int(min(width, px(790))), int(min(height, px(560))), webview.HintMin)
-	h.taskbar = win.RegisterWindowMessage(ptr("TaskbarCreated"))
+
 	h.previous = win.SetWindowLongPtr(h.window, win.GWLP_WNDPROC, windows.NewCallback(h.proc))
 	if h.previous == 0 {
 		message("Не удалось подключить обработчик окна.")
 		return
 	}
-	h.tray = win.NOTIFYICONDATA{HWnd: h.window, UID: 1, UFlags: win.NIF_ICON | win.NIF_TIP | win.NIF_MESSAGE, UCallbackMessage: trayMessage,
-		HIcon: win.LoadIcon(win.GetModuleHandle(nil), win.MAKEINTRESOURCE(2))}
-	h.tray.CbSize = uint32(unsafe.Sizeof(h.tray))
-	copy(h.tray.SzTip[:], windows.StringToUTF16("Смена · рабочий календарь"))
-	h.inTray = win.Shell_NotifyIcon(win.NIM_ADD, &h.tray)
-	defer win.Shell_NotifyIcon(win.NIM_DELETE, &h.tray)
-	if err = h.pop.init(h.tray.HIcon); err != nil {
-		message(err.Error())
-		return
-	}
-	defer h.pop.cleanup()
 	h.sess.Monitors = monitorChoices
-	h.sess.Test = func(c rota.Config, data []byte) error {
-		if len(h.pop.queue) > 0 && h.pop.queue[0].notice.Title == "Проверка уведомлений" {
+	h.sess.Test = func(c rota.Config, alarm bool, data []byte) error {
+		if len(h.pop.queue) > 0 && h.pop.queue[0].preview {
 			h.pop.dismiss()
 		}
-		path, err := h.store.Audio(c, data, true)
+		path, err := h.store.Audio(c, alarm, data, true)
 		if err != nil {
 			return err
 		}
-		return h.pop.add(alert{rota.Notice{Title: "Проверка уведомлений", Detail: "Так выглядит напоминание о смене."}, c, path})
+		n := rota.Notice{Title: "Проверка уведомлений", Detail: "Так выглядит напоминание о смене."}
+		if alarm {
+			n = rota.Notice{Title: "Проверка будильника", Detail: "Так выглядит напоминание о задаче.", Alarm: true}
+		}
+		return h.pop.add(alert{notice: n, cfg: c, path: path, preview: true})
 	}
 	passed := false
 	if err = w.Bind("smenaCall", func(method, body string) string {
@@ -164,7 +189,7 @@ func main() {
 			c := h.sess.Plan.Config
 			c.Sound = "mute"
 			c.Transparency = 35
-			passed = body == "ok" && h.sess.Test(c, nil) == nil && win.IsWindowVisible(h.pop.hwnd) && h.pop.checkOpacity(c.Transparency)
+			passed = body == "ok" && h.sess.Test(c, false, nil) == nil && win.IsWindowVisible(h.pop.hwnd) && h.pop.checkOpacity(c.Transparency)
 			w.Dispatch(func() { win.DestroyWindow(h.window) })
 			return "ok"
 		}
@@ -177,7 +202,7 @@ func main() {
 			win.InvalidateRect(h.pop.hwnd, nil, false)
 		}
 		if method == "save" {
-			win.PostMessage(h.window, win.WM_TIMER, checkTimer, 0)
+			win.PostMessage(h.tray.HWnd, win.WM_TIMER, checkTimer, 0)
 		}
 		return result
 	}); err != nil {
@@ -192,32 +217,35 @@ func main() {
 		bootstrap += `.then(()=>window.smenaCall("smoke",document.querySelectorAll(".cell").length>=28 && document.querySelector(".today") && document.querySelector("#countdown") && document.documentElement.scrollHeight<=innerHeight+1 ? "ok" : "failed"))`
 	}
 	w.SetHtml(page.HTML(bootstrap))
-	if win.SetTimer(h.window, checkTimer, 3000, 0) == 0 {
-		message("Не удалось запустить проверку напоминаний.")
-		return
-	}
-	h.check()
 	w.Run()
 	if smoke && !passed {
 		message("Windows smoke test failed")
 	}
 }
 
-func (h *host) check() {
-	due := h.sess.Plan.Due(time.Now(), h.sess.Seen)
+func (h *host) check() { h.checkAt(time.Now()) }
+func (h *host) checkAt(now time.Time) {
+	due := h.sess.Plan.Due(now, h.sess.Seen)
 	if len(due) == 0 {
 		return
 	}
 	c := h.sess.Plan.Config
-	for _, n := range due {
-		_ = h.pop.add(alert{n, c, h.store.SoundPath(c, false)})
+	c.Prioritize(due)
+	batch := make([]alert, len(due))
+	for i, n := range due {
+		batch[i] = alert{notice: n, cfg: c, path: h.store.SoundPath(c, n.Alarm, false)}
 	}
+	_ = h.pop.add(batch...)
 	if err := h.store.SaveHistory(h.sess.Seen); err != nil {
 		message("Не удалось сохранить историю уведомлений. При следующем запуске возможны повторы.\n" + err.Error())
 	}
 }
 
 func (h *host) show() {
+	if h.window == 0 {
+		h.wantOpen = true
+		return
+	}
 	if win.IsIconic(h.window) {
 		win.ShowWindow(h.window, win.SW_RESTORE)
 	} else {
@@ -237,52 +265,45 @@ func (h *host) menu() {
 	}
 	var pt win.POINT
 	win.GetCursorPos(&pt)
-	win.SetForegroundWindow(h.window)
-	id := win.TrackPopupMenu(menu, win.TPM_RETURNCMD|win.TPM_RIGHTBUTTON, pt.X, pt.Y, 0, h.window, nil)
-	win.PostMessage(h.window, 0, 0, 0)
+	win.SetForegroundWindow(h.tray.HWnd)
+	id := win.TrackPopupMenu(menu, win.TPM_RETURNCMD|win.TPM_RIGHTBUTTON, pt.X, pt.Y, 0, h.tray.HWnd, nil)
+	win.PostMessage(h.tray.HWnd, 0, 0, 0)
 	switch id {
 	case 1:
 		h.show()
 	case 2:
-		win.DestroyWindow(h.window)
+		h.exit()
 	}
 }
 
-// Timers and WebView callbacks run on the same thread. No JS timers or
-// network services are needed to deliver notifications while hidden.
 func (h *host) proc(hwnd win.HWND, msg uint32, wp, lp uintptr) uintptr {
-	switch msg {
-	case win.WM_DISPLAYCHANGE:
-		if len(h.pop.queue) > 0 {
-			_ = h.pop.present(false)
-		}
-	case win.WM_TIMER:
-		if wp == checkTimer {
-			h.check()
-			return 0
-		}
-	case win.WM_CLOSE:
-		if h.inTray {
-			win.ShowWindow(hwnd, win.SW_HIDE)
-			return 0
-		}
-	case wakeMessage:
-		h.show()
-		return 0
-	case trayMessage:
-		switch lp {
-		case win.WM_LBUTTONUP:
-			h.show()
-		case win.WM_RBUTTONUP:
-			h.menu()
-		}
-		return 0
-	case h.taskbar:
-		h.inTray = win.Shell_NotifyIcon(win.NIM_ADD, &h.tray)
-		if !h.inTray {
-			h.show()
-		}
+	if msg == win.WM_CLOSE && h.inTray {
+		win.ShowWindow(hwnd, win.SW_HIDE)
 		return 0
 	}
 	return win.CallWindowProc(h.previous, hwnd, msg, wp, lp)
+}
+
+// Only used by --smoke-test in its temporary profile.
+func (h *host) verifyBackgroundAlarm() bool {
+	old := h.sess.Plan
+	defer func() { h.sess.Plan = old; h.pop.clear() }()
+	now := time.Now()
+	c := old.Config
+	c.Enabled = true
+	c.Sound, c.AlarmSound = "mute", "mute"
+	c.Shifts = append([]rota.Shift(nil), c.Shifts...)
+	for i := range c.Shifts {
+		c.Shifts[i].Open = -1
+		c.Shifts[i].Close = -1
+	}
+	c.Personal = []rota.PersonalAlarm{{ID: "smoke", Text: "Проверка работы в трее", Time: now.Format("15:04"), From: now.Format(rota.Date), Repeat: "once", Enabled: true}}
+	p, err := rota.New(c)
+	if err != nil {
+		return false
+	}
+	h.sess.Plan = p
+	h.checkAt(now)
+	h.checkAt(now)
+	return len(h.pop.queue) == 1 && h.pop.queue[0].notice.Alarm && win.IsWindowVisible(h.pop.hwnd) && !win.IsWindowVisible(h.tray.HWnd) && h.window == 0
 }

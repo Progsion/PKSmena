@@ -13,19 +13,21 @@ function previewSeen(value) {
     localStorage.setItem('smena-1-seen', value);
   } catch {}
 }
-function previewWrite(config, audio) {
+function previewWrite(config, audio, alarmAudio) {
   try {
+    if (alarmAudio) localStorage.setItem('smena-1-alarmAudio', alarmAudio);
     if (audio) localStorage.setItem('smena-1-audio', audio);
     localStorage.setItem('smena-1-config', config);
   } catch (e) {
     if (e.name === 'QuotaExceededError') return false;
     cache.config = config;
     if (audio) cache.audio = audio;
+    if (alarmAudio) cache.alarmAudio = alarmAudio;
   }
   return true;
 }
 let playing;
-function previewNotice(title, detail, json, bytes) {
+function previewNotice(title, detail, json, bytes, alarm) {
   const c = JSON.parse(json),
     box = document.createElement('button');
   box.className = 'browser-notice ' + c.position;
@@ -36,23 +38,39 @@ function previewNotice(title, detail, json, bytes) {
   document.body.append(box);
   if (playing) playing.pause();
   let player;
-  if (c.sound === 'file') {
-    const mime = c.file.toLowerCase().endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav';
-    player = playing = new Audio('data:' + mime + ';base64,' + (bytes || previewRead('audio')));
+  const sound = alarm ? c.alarmSound : c.sound;
+  const volume = (alarm ? c.alarmVolume : c.volume) / 100;
+  const file = alarm ? c.alarmFile : c.file;
+  if (sound === 'file' && volume > 0) {
+    const mime = file.toLowerCase().endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav';
+    player = playing = new Audio(
+      'data:' + mime + ';base64,' + (bytes || previewRead(alarm ? 'alarmAudio' : 'audio')),
+    );
+    player.volume = volume;
     player.play().catch(() => {});
-  } else if (c.sound === 'beep') {
+  } else if (sound === 'beep' && volume > 0) {
     try {
-      const ctx = new AudioContext(),
-        o = ctx.createOscillator(),
-        gain = ctx.createGain();
-      o.frequency.value = 740;
-      o.connect(gain);
-      gain.connect(ctx.destination);
-      gain.gain.setValueAtTime(0.12, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.32);
-      o.start();
-      o.stop(ctx.currentTime + 0.35);
-      o.onended = () => ctx.close();
+      const ctx = new AudioContext();
+      player = playing = {
+        pause: () => {
+          if (ctx.state !== 'closed') ctx.close().catch(() => {});
+        },
+      };
+      for (const delta of alarm ? [0, 0.39] : [0]) {
+        const o = ctx.createOscillator(),
+          gain = ctx.createGain(),
+          start = ctx.currentTime + delta;
+        o.frequency.value = 740;
+        o.connect(gain);
+        gain.connect(ctx.destination);
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.4 * volume, start + 0.008);
+        gain.gain.setValueAtTime(0.4 * volume, start + 0.23);
+        gain.gain.linearRampToValueAtTime(0, start + 0.28);
+        o.start(start);
+        o.stop(start + 0.28);
+        if (!alarm || delta) o.onended = player.pause;
+      }
     } catch {}
   }
   box.onclick = () => {

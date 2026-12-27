@@ -169,9 +169,45 @@ function personalPanel() {
   return `<div class="line alarm-head"><h3>Мои будильники</h3>${action('personal:new', 'Добавить', 'plus', 'link')}</div>
  <div class="personal-list">${rows.map(({ a, i }) => personalRow(a, i)).join('') || `<div class="no-tasks">${icon('alarm', 35)}<h3>Пока нет будильников</h3><p>Создайте разовый сигнал или выберите повтор по выходным, каждый день или в дни конкретной смены.</p></div>`}</div>`;
 }
+let settingsPanel = 'popup';
+function startupHint() {
+  return draft.autoStart && !draft.enabled
+    ? 'Для будильников в трее включите «Все уведомления».'
+    : 'При входе в систему приложение запустится в трее.';
+}
+function startupRow() {
+  return `<div class="line startup-row">
+ <div class="row"><span class="startup-icon">${icon('startup', 21)}</span><div><h2>Автозапуск с Windows</h2><p id="startupHint">${startupHint()}</p></div></div>
+ ${toggle('id="autoStart"', draft.autoStart, 'Автозапуск с Windows в трее')}</div>`;
+}
+function soundControls(alarm) {
+  const mode = alarm ? 'alarmSound' : 'sound',
+    name = alarm ? 'alarmFile' : 'file',
+    level = alarm ? 'alarmVolume' : 'volume';
+  const title = alarm ? 'Будильники' : 'Уведомления';
+  const muted = draft[mode] === 'mute',
+    custom = draft[mode] === 'file';
+  const description = alarm ? 'Будильники смен, задачи и отдельные сигналы' : 'Открытие и закрытие смены';
+  return `<section class="tone-group" aria-label="${title}">
+ <div class="line"><h3>${icon(alarm ? 'alarm' : 'bell', 19)}${title}</h3>
+ ${action(alarm ? 'test:alarm' : 'test', 'Проверить', 'play', 'btn compact')}</div>
+ <p>${description}</p>
+ <div class="tone-mode ${custom ? 'custom-mode' : ''}">
+ <select id="${mode}" aria-label="Звук · ${title}">${options(
+   [
+     ['beep', 'Встроенный сигнал'],
+     ['mute', 'Без звука'],
+     ['file', 'Свой файл'],
+   ],
+   draft[mode],
+ )}</select>
+ ${custom ? `<label class="file" title="${esc(draft[name] || 'Выберите MP3 или WAV до 12 МБ')}">${icon('volume', 17)}<span class="truncate">${esc(draft[name] || 'Выбрать MP3 / WAV')}</span><input type="file" id="${mode}File" accept=".wav,.mp3,audio/mpeg,audio/wav" aria-label="Выбрать MP3 или WAV для группы «${title}»"></label>` : ''}</div>
+ <label class="volume-row ${muted ? 'muted' : ''}"><span>Громкость</span><input type="range" min="0" max="100" step="1" id="${level}" value="${draft[level]}" aria-label="Громкость · ${title}" ${muted ? 'disabled' : ''}>
+ <output id="${level}Value">${muted ? 'Выкл.' : draft[level] + '%'}</output></label></section>`;
+}
 function notifications() {
   return (
-    pageTitle('Уведомления', 'Настройте напоминания и внешний вид окна.', saveButtons()) +
+    pageTitle('Уведомления', 'Настройте напоминания, звук и запуск вместе с Windows.', saveButtons()) +
     `
  <div class="editor alerts">
  <section class="panel block alert-list">
@@ -187,7 +223,21 @@ function notifications() {
    .join('')}</div>
  ${alertPanel === 'shift' ? shiftAlarms() : personalPanel()}
  </section>
- <section class="panel block pop-settings"><div class="line"><h2>Всплывающее окно</h2>${action('test', 'Проверить', 'play', 'btn compact')}</div>
+ <section class="panel block pop-settings">${startupRow()}
+ <div class="segments setting-tabs">${[
+   ['popup', 'Окно', 'tune'],
+   ['sounds', 'Звуки', 'volume'],
+ ]
+   .map(([key, title, icon]) =>
+     action('settingsPanel:' + key, title, icon, 'segment', `aria-pressed="${settingsPanel === key}"`),
+   )
+   .join('')}</div>
+ ${settingsPanel === 'popup' ? popupSettings() : soundControls(false) + soundControls(true)}
+ </section></div>`
+  );
+}
+function popupSettings() {
+  return `<div class="line"><h3>Всплывающее окно</h3>${action('test', 'Проверить', 'play', 'btn compact')}</div>
  <div class="monitor"><div class="screen"><div class="sample ${draft.position}" style="opacity:${1 - draft.transparency / 100}">${icon('bell', 17)}<div><b></b><i></i></div></div></div></div>
  <div id="monitorOptions">${monitorOptions()}</div>
  <div class="two"><label class="field">Положение<select id="position">${options(
@@ -212,15 +262,5 @@ function notifications() {
  )}</select></label></div>
  <label class="field alpha"><span class="line">Прозрачность <output id="alphaValue">${draft.transparency}%</output></span>
  <input id="transparency" type="range" min="0" max="80" step="1" value="${draft.transparency}" aria-label="Прозрачность уведомления"></label>
- <label class="field">Звук<select id="sound">${options(
-   [
-     ['beep', 'Системный сигнал'],
-     ['mute', 'Без звука'],
-     ['file', 'Свой файл'],
-   ],
-   draft.sound,
- )}</select></label>
- ${draft.sound === 'file' ? `<label class="file">${icon('volume')}${esc(draft.file || 'Выберите MP3 или WAV до 12 МБ')}<input type="file" id="soundFile" accept=".wav,.mp3,audio/mpeg,audio/wav"></label>` : ''}
- </section></div>`
-  );
+`;
 }

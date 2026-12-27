@@ -264,6 +264,20 @@ async function run() {
     await L('[data-mins="0:open"]').fill('17');
     await L('#position').selectOption('tl');
     await L('#timeout').selectOption('60');
+    assert.equal(await L('#autoStart').isChecked(), false);
+    await L('#autoStart + span').click();
+    await click('settingsPanel:sounds');
+    await L('#volume').fill('24');
+    await L('#alarmVolume').fill('71');
+    assert.equal(await L('#volumeValue').innerText(), '24%');
+    assert.equal(await L('#alarmVolumeValue').innerText(), '71%');
+    await L('#alarmSound').selectOption('file');
+    await L('#alarmSoundFile').setInputFiles({
+      name: 'задачи.mp3',
+      mimeType: 'audio/mpeg',
+      buffer: Buffer.from('ID3alarm-audio-test'),
+    });
+    await L('label.file').filter({ hasText: 'задачи.mp3' }).waitFor();
     await L('#sound').selectOption('file');
     await L('#soundFile').setInputFiles({
       name: 'пример.wav',
@@ -271,7 +285,38 @@ async function run() {
       buffer: Buffer.from('RIFF1234WAVEdata'),
     });
     await L('label.file').filter({ hasText: 'пример.wav' }).waitFor();
+    for (const [width, height] of [
+      [774, 515],
+      [790, 560],
+      [840, 625],
+      [980, 700],
+      [1024, 640],
+      [1080, 745],
+      [1280, 720],
+      [1360, 840],
+      [1440, 900],
+      [1920, 1080],
+    ]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(
+        await L('.pop-settings').evaluate(
+          (e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1,
+        ),
+        'sound settings overflow ' + width,
+      );
+    }
+    await page.setViewportSize({ width: 1360, height: 840 });
+    await click('test:alarm');
+    await L('.browser-notice.tl').filter({ hasText: 'Проверка будильника' }).waitFor();
+    assert.equal(await page.evaluate(() => playing.volume), 0.71);
+    await L('.browser-notice.tl').filter({ hasText: 'Проверка будильника' }).click();
+    await click('test');
+    await L('.browser-notice.tl').filter({ hasText: 'Проверка уведомлений' }).waitFor();
+    assert.equal(await page.evaluate(() => playing.volume), 0.24);
+    await L('.browser-notice.tl').filter({ hasText: 'Проверка уведомлений' }).click();
     await L('#sound').selectOption('mute');
+    assert.ok(await L('#volume').isDisabled());
+    assert.equal(await L('#alarmVolume').inputValue(), '71');
     await click('test');
     assert.equal(
       await L('.browser-notice.tl')
@@ -301,8 +346,15 @@ async function run() {
     assert.equal(await L('[data-offset="1:0"]').inputValue(), '1');
     await L('#alarmShift').selectOption('0');
     assert.equal(await L('[data-mins="0:open"]').inputValue(), '17');
-    assert.equal(await L('#sound').inputValue(), 'mute');
     assert.equal(await L('#position').inputValue(), 'tl');
+    assert.equal(await L('#autoStart').isChecked(), true);
+    await click('settingsPanel:sounds');
+    assert.equal(await L('#sound').inputValue(), 'mute');
+    assert.equal(await L('#volume').inputValue(), '24');
+    assert.equal(await L('#alarmVolume').inputValue(), '71');
+    assert.equal(await L('#alarmSound').inputValue(), 'file');
+    assert.match(await L('.tone-group').last().innerText(), /задачи.mp3/);
+    await L('#autoStart + span').click();
     await L('#enabled + span').click();
     await click('nav:cycle');
     await L('dialog[open]').waitFor();
@@ -315,9 +367,34 @@ async function run() {
         'layout overflow ' + width,
       );
     }
+    await page.setViewportSize({ width: 1360, height: 840 });
+    await click('nav:calendar');
+    const offsets = await page.evaluate(() => {
+      const previous = view.upcoming[0].checks;
+      const item = { time: '11:00', offset: 0, text: 'Проверить задачу', enabled: true, done: false };
+      const offsets = [];
+      for (let n = 1; n <= 2; n++) {
+        view.upcoming[0].checks = Array(n).fill(item);
+        document.querySelector('.agenda').outerHTML = agenda();
+        const top = document.querySelector('.agenda-tasks').getBoundingClientRect().top;
+        const rows = [...document.querySelectorAll('.agenda .check-row')].map((e) =>
+          e.getBoundingClientRect(),
+        );
+        offsets.push(Math.abs(rows[0].top - top));
+        if (n === 2) offsets.push(Math.abs(rows[1].top - rows[0].bottom));
+      }
+      view.upcoming[0].checks = previous;
+      document.querySelector('.agenda').outerHTML = agenda();
+      return offsets;
+    });
+    assert.ok(
+      offsets.every((n) => n < 1),
+      'task rows should start at top and follow each other',
+    );
+    assert.equal(await page.evaluate(() => cfg.autoStart), true, 'discarding draft changed startup');
     assert.deepEqual(errors, []);
     console.log(
-      'Passed: fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, persistence and responsive layout.',
+      'Passed: fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, startup settings, independent audio previews, task alignment, persistence and responsive layout.',
     );
   } catch (err) {
     console.error(errors, (await L('body').innerText()).slice(-800));

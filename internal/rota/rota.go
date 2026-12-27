@@ -37,6 +37,11 @@ type Leave struct {
 }
 
 type Config struct {
+	AutoStart    bool              `json:"autoStart"`
+	Volume       int               `json:"volume"`
+	AlarmSound   string            `json:"alarmSound"`
+	AlarmFile    string            `json:"alarmFile"`
+	AlarmVolume  int               `json:"alarmVolume"`
 	Personal     []PersonalAlarm   `json:"personal"`
 	Completed    map[string]bool   `json:"completed"`
 	Monitor      string            `json:"monitor"`
@@ -65,7 +70,7 @@ func Default(now time.Time) Config {
 			{"night", "Ночная", "indigo", "20:00", "08:00", 5, 5, []Alarm{}},
 		},
 		Cycle: []string{"day", "night", "", ""}, Leaves: []Leave{},
-		Position: "br", Sound: "beep", Timeout: 30,
+		Position: "br", Sound: "beep", Volume: 80, AlarmSound: "beep", AlarmVolume: 80, Timeout: 30,
 	}
 }
 
@@ -163,11 +168,11 @@ func (c Config) Validate() error {
 			return errors.New("Проверьте имя и даты отпуска. Конец не может быть раньше начала.")
 		}
 	}
-	if !oneOf(c.Position, "tl", "tr", "bl", "br", "center") || !oneOf(c.Sound, "mute", "beep", "file") || c.Timeout < 0 || c.Timeout > 600 {
+	if !oneOf(c.Position, "tl", "tr", "bl", "br", "center") || c.Timeout < 0 || c.Timeout > 600 {
 		return errors.New("Проверьте параметры уведомлений.")
 	}
-	if c.Sound == "file" && (!validText(c.File, 255) || !oneOf(strings.ToLower(fileExt(c.File)), ".mp3", ".wav")) {
-		return errors.New("Выберите файл MP3 или WAV.")
+	if err := c.validateSounds(); err != nil {
+		return err
 	}
 	if err := c.validateReminders(shifts); err != nil {
 		return err
@@ -196,6 +201,11 @@ type Plan struct {
 }
 
 func New(c Config) (*Plan, error) {
+	// Older profiles only had one sound, with no volume setting.
+	if c.AlarmSound == "" {
+		c.Volume = 100
+		c.AlarmSound, c.AlarmFile, c.AlarmVolume = c.Sound, c.File, 100
+	}
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}

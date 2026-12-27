@@ -4,7 +4,6 @@ package main
 
 import (
 	"errors"
-	"strings"
 	"unsafe"
 
 	"github.com/lxn/win"
@@ -16,8 +15,6 @@ import (
 
 var (
 	fillRect = user.NewProc("FillRect")
-	beep     = user.NewProc("MessageBeep")
-	mciSend  = windows.NewLazySystemDLL("winmm.dll").NewProc("mciSendStringW")
 	dpi      int32
 )
 
@@ -40,40 +37,18 @@ func workArea() win.RECT {
 	}
 	return win.RECT{Right: win.GetSystemMetrics(0), Bottom: win.GetSystemMetrics(1)}
 }
-func mci(s string) bool {
-	r, _, _ := mciSend.Call(uintptr(unsafe.Pointer(ptr(s))), 0, 0, 0)
-	return r == 0
-}
-func play(sound, path string) error {
-	mci("close smena_audio")
-	if sound == "mute" {
-		return nil
-	}
-	if sound == "file" {
-		kind := "waveaudio"
-		if strings.HasSuffix(path, ".mp3") {
-			kind = "mpegvideo"
-		}
-		// path points to an app-owned copy. Never insert an uploaded filename.
-		if mci(`open "`+path+`" type `+kind+" alias smena_audio") && mci("play smena_audio") {
-			return nil
-		}
-		beep.Call(0x40)
-		return errors.New("Не удалось воспроизвести файл. Использован системный звук.")
-	}
-	beep.Call(0x40)
-	return nil
-}
 
 type alert struct {
-	notice rota.Notice
-	cfg    rota.Config
-	path   string
+	preview bool
+	notice  rota.Notice
+	cfg     rota.Config
+	path    string
 }
 type popup struct {
-	hwnd  win.HWND
-	icon  win.HICON
-	queue []alert
+	player player
+	hwnd   win.HWND
+	icon   win.HICON
+	queue  []alert
 }
 
 func (p *popup) init(icon win.HICON) error {
@@ -93,14 +68,14 @@ func (p *popup) init(icon win.HICON) error {
 func (p *popup) cleanup() { p.clear(); win.DestroyWindow(p.hwnd) }
 func (p *popup) clear() {
 	win.KillTimer(p.hwnd, 1)
-	mci("close smena_audio")
+	p.player.stop()
 	p.queue = nil
 	win.ShowWindow(p.hwnd, win.SW_HIDE)
 }
-func (p *popup) add(a alert) error {
+func (p *popup) add(batch ...alert) error {
 	// A pending manual notification must not hide a new alert.
 	win.KillTimer(p.hwnd, 1)
-	p.queue = append([]alert{a}, p.queue...)
+	p.queue = append(batch, p.queue...)
 	return p.present(true)
 }
 func (p *popup) present(withSound bool) error {
@@ -120,7 +95,7 @@ func (p *popup) present(withSound bool) error {
 		win.SetTimer(p.hwnd, 1, uint32(a.cfg.Timeout*1000), 0)
 	}
 	if withSound {
-		return play(a.cfg.Sound, a.path)
+		return p.player.play(a.cfg.Tone(a.notice.Alarm), a.notice.Alarm, a.path)
 	}
 	return nil
 }
@@ -139,7 +114,7 @@ func (p *popup) dismiss() {
 		return
 	}
 	p.queue = p.queue[1:]
-	mci("close smena_audio")
+	p.player.stop()
 	_ = p.present(false)
 }
 func (p *popup) proc(hwnd win.HWND, msg uint32, wp, lp uintptr) uintptr {

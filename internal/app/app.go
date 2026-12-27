@@ -15,16 +15,31 @@ type Monitor struct {
 	Label   string `json:"label"`
 	Primary bool   `json:"primary"`
 }
+type AudioFiles struct {
+	Audio      []byte `json:"audio"`
+	AlarmAudio []byte `json:"alarmAudio"`
+}
+
+func (a AudioFiles) For(alarm bool) []byte {
+	if alarm {
+		return a.AlarmAudio
+	}
+	return a.Audio
+}
+
 type Session struct {
+	// Startup is written only on an explicit settings change. Undo on failed profile saves.
+	Startup  func(enabled bool) (undo func() error, err error)
 	Monitors func() []Monitor
 	Plan     *rota.Plan
 	Seen     rota.History
-	Save     func(c rota.Config, audio []byte) error
-	Test     func(c rota.Config, audio []byte) error
+	Save     func(c rota.Config, files AudioFiles) error
+	Test     func(c rota.Config, alarm bool, audio []byte) error
 }
 type update struct {
 	Config rota.Config `json:"config"`
-	Audio  []byte      `json:"audio"`
+	AudioFiles
+	Alarm bool `json:"alarm"`
 }
 
 func (s *Session) Call(method, body string) (any, error) {
@@ -48,7 +63,7 @@ func (s *Session) Call(method, body string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := s.Save(c, nil); err != nil {
+		if err := s.Save(c, AudioFiles{}); err != nil {
 			return nil, err
 		}
 		s.Plan.Completed = c.Completed
@@ -60,7 +75,7 @@ func (s *Session) Call(method, body string) (any, error) {
 		if body != "light" && body != "dark" {
 			return nil, errors.New("Неизвестная тема.")
 		}
-		if err := s.Save(c, nil); err != nil {
+		if err := s.Save(c, AudioFiles{}); err != nil {
 			return nil, err
 		}
 		s.Plan.Theme = body
@@ -69,20 +84,40 @@ func (s *Session) Call(method, body string) (any, error) {
 		return s.Plan.View(body, time.Now())
 	case "save", "test":
 		var u update
-		if len(body) > 18<<20 || json.Unmarshal([]byte(body), &u) != nil {
+		if len(body) > 36<<20 || json.Unmarshal([]byte(body), &u) != nil {
 			return nil, errors.New("Не удалось прочитать настройки. Проверьте размер звукового файла.")
+		}
+		// One preview should work even if the other picker is empty.
+		if method == "test" {
+			if u.Alarm {
+				u.Config.Sound = "mute"
+			} else {
+				u.Config.AlarmSound = "mute"
+			}
 		}
 		plan, err := rota.New(u.Config)
 		if err != nil {
 			return nil, err
 		}
-		if len(u.Audio) > 12<<20 {
+		if len(u.Audio) > 12<<20 || len(u.AlarmAudio) > 12<<20 {
 			return nil, errors.New("Размер звукового файла не может превышать 12 МБ.")
 		}
 		if method == "test" {
-			return nil, s.Test(u.Config, u.Audio)
+			return nil, s.Test(plan.Config, u.Alarm, u.For(u.Alarm))
 		}
-		if err := s.Save(plan.Config, u.Audio); err != nil {
+		var undo func() error
+		if s.Startup != nil && plan.AutoStart != s.Plan.AutoStart {
+			undo, err = s.Startup(plan.AutoStart)
+			if err != nil {
+				return nil, fmt.Errorf("Не удалось изменить автозапуск. %w", err)
+			}
+		}
+		if err := s.Save(plan.Config, u.AudioFiles); err != nil {
+			if undo != nil {
+				if rollbackErr := undo(); rollbackErr != nil {
+					return nil, fmt.Errorf("Не удалось сохранить профиль и вернуть прежние настройки автозапуска. %w", rollbackErr)
+				}
+			}
 			return nil, fmt.Errorf("Не удалось сохранить изменения. %w", err)
 		}
 		s.Plan = plan

@@ -1,4 +1,5 @@
 const glyphs = {
+  startup: '<path d="M12 2v10M6.3 5.2a9 9 0 1 0 11.4 0"/>',
   duty: '<rect x="5" y="4.5" width="14" height="17" rx="2.5"/><rect x="9" y="2" width="6" height="5" rx="1.5" fill="none"/><path d="m8.5 14 2.4 2.4L16 11"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
   calendar:

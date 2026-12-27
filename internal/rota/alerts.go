@@ -9,6 +9,7 @@ import (
 // History is private to the local profile, including across app restarts.
 type History map[string]int64
 type Notice struct {
+	Alarm  bool   `json:"alarm"`
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
 }
@@ -37,7 +38,7 @@ func (p *Plan) Due(now time.Time, seen History) []Notice {
 			continue
 		}
 		seen[key] = now.Unix()
-		result = append(result, Notice{"Будильник · " + a.Time, a.Text})
+		result = append(result, Notice{Alarm: true, Title: "Будильник · " + a.Time, Detail: a.Text})
 	}
 	// Include yesterday's night shift, tomorrow's early notice, and ±1-day alarms.
 	for delta := -1; delta <= 1; delta++ {
@@ -53,12 +54,12 @@ func (p *Plan) Due(now time.Time, seen History) []Notice {
 		if s.End <= s.Start {
 			detail += " (+1)"
 		}
-		send := func(key, title, body string) {
+		send := func(alarm bool, key, title, body string) {
 			if _, ok := seen[prefix+key]; ok {
 				return
 			}
 			seen[prefix+key] = now.Unix()
-			result = append(result, Notice{title, body})
+			result = append(result, Notice{Alarm: alarm, Title: title, Detail: body})
 		}
 		closing := s.Close >= 0 && !now.Before(end.Add(-time.Duration(s.Close)*time.Minute))
 		if s.Open >= 0 && !now.Before(start.Add(-time.Duration(s.Open)*time.Minute)) && now.Before(end) && !closing {
@@ -66,7 +67,7 @@ func (p *Plan) Due(now time.Time, seen History) []Notice {
 			if now.After(start.Add(59 * time.Second)) {
 				title = "Проверьте открытие смены"
 			}
-			send("open", title, detail)
+			send(false, "open", title, detail)
 		}
 		// An exact end-time reminder must survive a timer tick just after the boundary.
 		if closing && now.Before(end.Add(time.Minute)) {
@@ -74,7 +75,7 @@ func (p *Plan) Due(now time.Time, seen History) []Notice {
 			if !now.Before(end) && s.Close > 0 {
 				title = "Проверьте закрытие смены"
 			}
-			send("close", title, detail)
+			send(false, "close", title, detail)
 		}
 		for _, item := range d.Checks {
 			if item.Done || !item.Enabled {
@@ -87,9 +88,9 @@ func (p *Plan) Due(now time.Time, seen History) []Notice {
 			if item.Task {
 				// Preserve the history keys used by version 0.2.
 				taskID := item.Key[strings.LastIndexByte(item.Key, '/')+1:]
-				send("duty/"+d.Duty+"/"+taskID+"/"+item.Time, item.Time+" · "+p.rotation.duties[d.Duty].Name, item.Text)
+				send(true, "duty/"+d.Duty+"/"+taskID+"/"+item.Time, item.Time+" · "+p.rotation.duties[d.Duty].Name, item.Text)
 			} else {
-				send(fmt.Sprintf("alarm/%d/%s", item.Offset, item.Time), "Будильник · "+item.Time, date.Format("02.01")+"  ·  "+detail)
+				send(true, fmt.Sprintf("alarm/%d/%s", item.Offset, item.Time), "Будильник · "+item.Time, date.Format("02.01")+"  ·  "+detail)
 			}
 		}
 	}
