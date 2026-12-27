@@ -1,0 +1,175 @@
+/* In dark mode text accents and filled controls need different luminance. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #101320;
+  --surface: #191d2d;
+  --raised: #21273a;
+  --ink: #f0f2ff;
+  --muted: #a4aec8;
+  --line: #30374d;
+  --hover: #2a3049;
+  --soft: #2c2a52;
+  --accent: #aba5ff;
+  --current: #bdb9ff;
+  --secondary: #c7cfe7;
+  --warn: #ffc275;
+  --shadow: 0 2px 6px #00000014;
+}
+[data-theme='dark'] :is(header, .panel, dialog, .steps, .cell, .browser-notice, .sample) {
+  background: var(--surface);
+}
+[data-theme='dark'] .steps {
+  border-color: var(--line);
+}
+[data-theme='dark'] :is(.nav, .status, .ib, .month svg, .legend, .stat, .subtle, .steps .ib) {
+  color: var(--secondary);
+}
+[data-theme='dark'] :is(.nav.active, .nav:hover, .status:hover, .theme-button, .ib:hover, .steps .ib:hover) {
+  color: var(--accent);
+}
+[data-theme='dark'] .ib:hover {
+  background: var(--hover);
+}
+[data-theme='dark'] .delete:hover {
+  color: #ff93a3;
+  background: #492635;
+}
+[data-theme='dark'] .btn:not(.chip, .primary, .danger, .custom) {
+  color: var(--ink);
+  background: var(--raised);
+  border-color: #3a435e;
+}
+[data-theme='dark'] .btn:not(.chip, .primary, .danger):hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+[data-theme='dark'] :is(.primary, .today .number, .switch input:checked + span) {
+  background: #6958dd;
+  color: white;
+}
+[data-theme='dark'] .primary:hover {
+  background: #7866ed;
+}
+[data-theme='dark'] .danger {
+  background: #bb3754;
+}
+[data-theme='dark'] .week {
+  background: #1d2335;
+  color: var(--secondary);
+}
+[data-theme='dark'] .week span:nth-child(n + 6) {
+  color: var(--muted);
+}
+[data-theme='dark'] .cell.outside {
+  background: #161a28;
+}
+[data-theme='dark'] .outside > * {
+  opacity: 0.55;
+}
+[data-theme='dark'] .cell.today {
+  background: #252849;
+}
+[data-theme='dark'] .today:after {
+  border-color: #9288ff;
+}
+[data-theme='dark'] .cell:hover {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1.5px #7f74d8;
+}
+[data-theme='dark'] .load {
+  background: #462e20;
+  color: #ffb369;
+}
+[data-theme='dark'] .amber {
+  --bgc: #422f20;
+  --c: #ffd195;
+  --ic: #ffae47;
+}
+[data-theme='dark'] .indigo {
+  --bgc: #332e58;
+  --c: #cdc3ff;
+  --ic: #b4a1ff;
+}
+[data-theme='dark'] .blue {
+  --bgc: #1c3656;
+  --c: #acd7ff;
+  --ic: #73bdff;
+}
+[data-theme='dark'] .rose {
+  --bgc: #472737;
+  --c: #ffb3cb;
+  --ic: #fd7ea8;
+}
+[data-theme='dark'] .teal {
+  --bgc: #153b43;
+  --c: #93e5e9;
+  --ic: #53d9da;
+}
+[data-theme='dark'] .purple {
+  --bgc: #402753;
+  --c: #e4b7fc;
+  --ic: #d78afe;
+}
+[data-theme='dark'] .vac {
+  --bgc: #163e37;
+  --c: #90e9c7;
+  --ic: #53d4aa;
+}
+[data-theme='dark'] .off {
+  --bgc: #292e40;
+  --c: #b9c3d9;
+  --ic: #9eaac4;
+  --bar: #525e78;
+}
+[data-theme='dark'] .slot.off {
+  color: var(--muted);
+}
+[data-theme='dark'] .hint {
+  color: #c6c8f8;
+  background: #252943;
+}
+[data-theme='dark'] input:not([type='checkbox'], [type='radio'], [type='file']),
+[data-theme='dark'] select:not(.step select) {
+  color: var(--ink);
+  background: #131827;
+  border-color: #404961;
+}
+[data-theme='dark'] option {
+  color: var(--ink);
+  background: var(--surface);
+}
+[data-theme='dark'] .custom {
+  color: var(--current);
+  background: var(--soft);
+  border-color: #4b457b;
+}
+[data-theme='dark'] .step > span {
+  background: #14192b99;
+}
+[data-theme='dark'] .switch span {
+  background: #555e79;
+}
+[data-theme='dark'] .monitor {
+  background: var(--bg);
+}
+[data-theme='dark'] .screen {
+  background: #262a4c;
+  border-color: #6a669b;
+}
+[data-theme='dark'] .error {
+  color: #ff9daf;
+}
+[data-theme='dark'] dialog::backdrop {
+  background: #0709169c;
+}
+[data-theme='dark'] #toast:not(.err) {
+  background: #363e57;
+  color: var(--ink);
+  border: 1px solid #525d7d;
+}
+[data-theme='dark'] .task-item .switch input:checked + span {
+  background: #7865f0;
+}
+[data-theme='dark'] .theme-button {
+  background: var(--soft);
+}
