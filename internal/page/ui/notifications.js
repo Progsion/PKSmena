@@ -49,7 +49,7 @@ function editPersonal(date, index = null) {
  <label class="field">Время<input required id="personalTime" type="time" value="${a.time}"></label></div>
  <label class="field">Повтор<select id="personalRepeat">${options(repeatOptions(c), mode)}</select></label>
  <div class="line">Будильник включён ${toggle('id="personalEnabled"', a.enabled, 'Будильник включён')}</div>
- ${!c.enabled ? `<div class="line master-alarm">Включить все уведомления ${toggle('id="alarmEnableAll"', false, 'Включить все уведомления')}</div><p id="masterHint">Общий переключатель выключен. Без него сигнал не прозвучит.</p>` : ''}
+ ${!c.enabled ? `<div class="line master-alarm">Включить сигналы смен и будильники ${toggle('id="alarmEnableAll"', false, 'Включить сигналы смен и будильники')}</div><p id="masterHint">Сигналы смен и будильники выключены.</p>` : ''}
  <p id="personalHint"></p>`,
     tab === 'calendar' ? 'Сохранить' : 'Готово',
     async () => {
@@ -79,7 +79,7 @@ function editPersonal(date, index = null) {
       if ($('#alarmEnableAll')?.checked) c.enabled = true;
       await commitAlarm(c);
       if (tab === 'calendar' && !c.enabled && entry.enabled)
-        toast('Будильник сохранён. Чтобы получить сигнал, включите уведомления.');
+        toast('Будильник сохранён. Включите «Смены и будильники».');
     },
   );
   const update = () => {
@@ -95,8 +95,8 @@ function editPersonal(date, index = null) {
   if ($('#alarmEnableAll'))
     $('#alarmEnableAll').onchange = (e) => {
       $('#masterHint').textContent = e.target.checked
-        ? 'После сохранения включатся и остальные уведомления.'
-        : 'Общий переключатель выключен. Без него сигнал не прозвучит.';
+        ? 'После сохранения включатся и сигналы смен.'
+        : 'Сигналы смен и будильники выключены.';
     };
   $('#personalRepeat').onchange = update;
   update();
@@ -172,7 +172,7 @@ function personalPanel() {
 let settingsPanel = 'popup';
 function startupHint() {
   return draft.autoStart && !draft.enabled
-    ? 'Для будильников в трее включите «Все уведомления».'
+    ? 'Для будильников включите «Смены и будильники».'
     : 'При входе в систему приложение запустится в трее.';
 }
 function startupRow() {
@@ -187,7 +187,9 @@ function soundControls(alarm) {
   const title = alarm ? 'Будильники' : 'Уведомления';
   const muted = draft[mode] === 'mute',
     custom = draft[mode] === 'file';
-  const description = alarm ? 'Будильники смен, задачи и отдельные сигналы' : 'Открытие и закрытие смены';
+  const description = alarm
+    ? 'Будильники смен, задачи и отдельные сигналы'
+    : 'Открытие и закрытие смены, регулярный повтор';
   return `<section class="tone-group" aria-label="${title}">
  <div class="line"><h3>${icon(alarm ? 'alarm' : 'bell', 19)}${title}</h3>
  ${action(alarm ? 'test:alarm' : 'test', 'Проверить', 'play', 'btn compact')}</div>
@@ -195,7 +197,8 @@ function soundControls(alarm) {
  <div class="tone-mode ${custom ? 'custom-mode' : ''}">
  <select id="${mode}" aria-label="Звук · ${title}">${options(
    [
-     ['beep', 'Встроенный сигнал'],
+     ['beep', 'Системный звук Windows'],
+     ['tone', 'Встроенный сигнал'],
      ['mute', 'Без звука'],
      ['file', 'Свой файл'],
    ],
@@ -211,8 +214,8 @@ function notifications() {
     `
  <div class="editor alerts">
  <section class="panel block alert-list">
- <div class="line"><h2>Все уведомления</h2>${toggle('id="enabled"', draft.enabled, 'Все уведомления')}</div>
- <p>${draft.enabled ? 'Напоминания и будильники включены.' : 'Все сигналы сейчас выключены.'}</p>
+ <div class="line"><h2>Смены и будильники</h2>${toggle('id="enabled"', draft.enabled, 'Смены и будильники')}</div>
+ <p>${draft.enabled ? 'Напоминания и будильники включены.' : 'Сигналы смен и будильники выключены.'}</p>
  <div class="segments">${[
    ['shift', 'Для смен'],
    ['personal', 'Отдельные будильники'],
@@ -227,12 +230,13 @@ function notifications() {
  <div class="segments setting-tabs">${[
    ['popup', 'Окно', 'tune'],
    ['sounds', 'Звуки', 'volume'],
+   ['interval', 'Повтор', 'clock'],
  ]
    .map(([key, title, icon]) =>
      action('settingsPanel:' + key, title, icon, 'segment', `aria-pressed="${settingsPanel === key}"`),
    )
    .join('')}</div>
- ${settingsPanel === 'popup' ? popupSettings() : soundControls(false) + soundControls(true)}
+ ${settingsPanel === 'popup' ? popupSettings() : settingsPanel === 'interval' ? intervalPanel() : soundControls(false) + soundControls(true)}
  </section></div>`
   );
 }
@@ -263,4 +267,27 @@ function popupSettings() {
  <label class="field alpha"><span class="line">Прозрачность <output id="alphaValue">${draft.transparency}%</output></span>
  <input id="transparency" type="range" min="0" max="80" step="1" value="${draft.transparency}" aria-label="Прозрачность уведомления"></label>
 `;
+}
+
+function intervalPanel() {
+  const r = draft.interval;
+  return `<section class="interval-panel">
+ <div class="line"><h3>Регулярное напоминание</h3>${toggle('id="intervalEnabled"', r.enabled, 'Регулярное напоминание')}</div>
+ <label class="field">Текст уведомления<input id="intervalText" data-interval="text" type="text" required maxlength="120" pattern=".*\\S.*" value="${esc(r.text)}"></label>
+ <div class="two interval-options">
+ <label class="field">Интервал, мин<input id="intervalMinutes" type="number" min="1" max="1440" step="1" data-interval="minutes" value="${r.minutes}" required></label>
+ <label class="field">Когда напоминать<select id="intervalScope">${options(
+   [
+     ['any', 'В любое время'],
+     ['shift', 'Только на смене'],
+     ['hours', 'В заданные часы'],
+   ],
+   r.scope,
+ )}</select></label></div>
+ <fieldset class="two" id="intervalHours" ${r.scope === 'hours' ? '' : 'hidden disabled'}>
+ <label class="field">С<input type="time" data-interval="from" required value="${esc(r.from)}"></label>
+ <label class="field">До<input type="time" data-interval="to" required value="${esc(r.to)}"></label></fieldset>
+ <p>Отсчёт начинается при включении. В личном отпуске повтор приостанавливается.</p>
+ <div class="line"><small>Звук из группы «Уведомления»</small>${action('test:interval', 'Проверить', 'play', 'btn compact')}</div>
+ </section>`;
 }

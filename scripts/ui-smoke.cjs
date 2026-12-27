@@ -27,6 +27,103 @@ async function run() {
     await day().waitFor();
     const today = (await day().getAttribute('data-a')).split(':')[1];
     assert.match(await day().innerText(), /Дневная/);
+    // The wheel only affects the calendar. A trackpad gesture advances once,
+    // a reversal goes back and scrolling over the agenda does nothing.
+    const original = today.slice(0, 7);
+    const after = await page.evaluate(() => {
+      const d = dateOf(month + '-01');
+      d.setMonth(d.getMonth() + 1);
+      return iso(d).slice(0, 7);
+    });
+    const checkMonth = (m) => L('#calendarBody[data-month="' + m + '"]').waitFor();
+    await L('.grid').hover();
+    await page.mouse.wheel(0, 100);
+    await checkMonth(after);
+    await page.mouse.wheel(0, -100);
+    await checkMonth(original);
+    const skip = await page.evaluate(async () => {
+      const send = (target, init = {}) =>
+        $(target).dispatchEvent(
+          new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100, ...init }),
+        );
+      if (!send('.agenda') || !send('.grid', { ctrlKey: true }) || !send('.grid', { deltaX: 150 }))
+        return false;
+      showDay(view.today);
+      const ignored = send('.grid');
+      modal.close();
+      for (let i = 0; i < 35; i++) send('.grid', { deltaY: 5 });
+      return ignored;
+    });
+    assert.ok(skip);
+    await checkMonth(after);
+    await click('today');
+    await checkMonth(original);
+    assert.equal(await L('#quickInterval').isChecked(), false);
+    assert.match(await L('.interval-link').innerText(), /30 мин/);
+    await L('#quickInterval + span').click();
+    await page.waitForFunction(() => cfg.interval.enabled && !busy);
+    assert.equal(await page.evaluate(() => cfg.enabled), false);
+    const started = await page.evaluate(() => cfg.interval.startedAt);
+    assert.ok(started > 0);
+    await page.reload();
+    await day().waitFor();
+    assert.equal(await L('#quickInterval').isChecked(), true);
+    assert.equal(await page.evaluate(() => cfg.interval.startedAt), started);
+    await click('openInterval');
+    assert.equal(await L('#intervalEnabled').isChecked(), true);
+    assert.equal(await L('#intervalScope').inputValue(), 'any');
+    assert.equal(await L('#intervalHours').isVisible(), false);
+    await L('#intervalScope').selectOption('hours');
+    await L('[data-interval=from]').fill('21:00');
+    await L('[data-interval=to]').fill('07:30');
+    await L('#intervalText').fill('Проверить <плиту>');
+    await L('#intervalMinutes').fill('0');
+    await click('save');
+    assert.ok(await L('#intervalMinutes').evaluate((el) => !el.validity.valid));
+    await L('#intervalMinutes').fill('25');
+    for (const [width, height] of [
+      [774, 515],
+      [840, 651],
+      [950, 650],
+      [1360, 840],
+    ]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(
+        await L('.pop-settings').evaluate(
+          (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+        ),
+        'interval overflow ' + width,
+      );
+    }
+    await click('test:interval');
+    assert.match(await L('.browser-notice').innerText(), /Проверить <плиту>/);
+    await L('.browser-notice').click();
+    assert.equal(await page.evaluate(() => cfg.interval.startedAt), started);
+    await click('settingsPanel:sounds');
+    for (const input of ['#sound', '#alarmSound']) {
+      assert.equal(await L(input).inputValue(), 'beep');
+      assert.equal(await L(input + ' option:checked').innerText(), 'Системный звук Windows');
+    }
+    await click('settingsPanel:interval');
+    assert.equal(await L('#intervalText').inputValue(), 'Проверить <плиту>');
+    await click('save');
+    await saved();
+    assert.match(await L('.interval-link').innerText(), /25 мин/);
+    assert.ok((await page.evaluate(() => cfg.interval.startedAt)) > started);
+    await L('#quickInterval + span').click();
+    await page.waitForFunction(() => !cfg.interval.enabled && !busy);
+    await page.reload();
+    await day().waitFor();
+    assert.equal(await L('#quickInterval').isChecked(), false);
+    assert.deepEqual(
+      await page.evaluate(() => [
+        cfg.interval.scope,
+        cfg.interval.from,
+        cfg.interval.to,
+        cfg.interval.startedAt,
+      ]),
+      ['hours', '21:00', '07:30', 0],
+    );
     // Track coordinates and focus through short/long titles, year transitions
     // and calendar grids that vary between four and six rows.
     for (const [width, height] of [
@@ -45,6 +142,13 @@ async function run() {
             const { x, y, width, height } = document.querySelector(sel).getBoundingClientRect();
             return [x, y, width, height];
           });
+        const quick = document.querySelector('.interval-quick').getBoundingClientRect();
+        if (
+          quick.right > innerWidth ||
+          quick.width < 70 ||
+          quick.bottom > document.querySelector('.grid').getBoundingClientRect().top + 1
+        )
+          return 'quick repeat misplaced';
         const first = positions();
         const arrow = document.querySelector('[data-a="move:1"]');
         arrow.focus();
@@ -394,7 +498,7 @@ async function run() {
     assert.equal(await page.evaluate(() => cfg.autoStart), true, 'discarding draft changed startup');
     assert.deepEqual(errors, []);
     console.log(
-      'Passed: fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, startup settings, independent audio previews, task alignment, persistence and responsive layout.',
+      'Passed: wheel navigation, repeat switch, repeat settings, Windows sound defaults, fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, startup settings, independent audio previews, task alignment, persistence and responsive layout.',
     );
   } catch (err) {
     console.error(errors, (await L('body').innerText()).slice(-800));

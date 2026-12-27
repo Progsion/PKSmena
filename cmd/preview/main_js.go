@@ -37,14 +37,7 @@ func main() {
 		b, _ := json.Marshal(c)
 		g.Call("previewNotice", n.Title, n.Detail, string(b), base64.StdEncoding.EncodeToString(audio), n.Alarm)
 	}
-	sess.Test = func(c rota.Config, alarm bool, audio []byte) error {
-		if alarm {
-			show(rota.Notice{Alarm: true, Title: "Проверка будильника", Detail: "Так выглядит напоминание о задаче."}, c, audio)
-			return nil
-		}
-		show(rota.Notice{Title: "Проверка уведомлений", Detail: "Так выглядит напоминание о смене."}, c, audio)
-		return nil
-	}
+	sess.Test = func(c rota.Config, n rota.Notice, audio []byte) error { show(n, c, audio); return nil }
 	g.Set("smenaCall", js.FuncOf(func(_ js.Value, args []js.Value) any { return sess.Handle(args[0].String(), args[1].String()) }))
 	g.Call("startApp")
 	for {

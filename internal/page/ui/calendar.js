@@ -171,7 +171,10 @@ function calendar() {
  <div class="row heading">${action('month', `<span id="monthLabel">${monthText()}</span>` + icon('down', 19), '', 'month')}
  <div class="row steps">${ib('move:-1', 'Предыдущий месяц', 'prev')}${ib('move:1', 'Следующий месяц', 'next')}</div>
  ${action('today', 'Сегодня')}</div>
- <div class="row commands">${ib('nav:cycle', 'Настроить график', 'tune', 'schedule-link')}${action('leave:new', 'Отпуск', 'beach')}${action('personal:new', 'Будильник', 'plus', 'btn primary')}</div></div>
+ <div class="row commands">${ib('nav:cycle', 'Настроить график', 'tune', 'schedule-link')}${action('leave:new', 'Отпуск', 'beach', 'btn', 'title="Отпуск" aria-label="Отпуск"')}${action('personal:new', 'Будильник', 'plus', 'btn primary', 'title="Будильник" aria-label="Будильник"')}
+ <div class="interval-quick">
+ ${action('openInterval', '<span>Раз в ' + cfg.interval.minutes + ' мин</span>', 'bell', 'interval-link', 'title="Настроить повтор" aria-label="Настроить повтор каждые ' + cfg.interval.minutes + ' мин"')}
+ ${toggle('id="quickInterval"', cfg.interval.enabled, 'Регулярное напоминание каждые ' + cfg.interval.minutes + ' мин')}</div></div></div>
  <div id="calendarBody">${calendarBody()}</div>`;
 }
 function calendarBody() {
@@ -200,7 +203,45 @@ function showDay(date) {
  ${shiftChecks(d)}
  ${dayAlarms(d)}
  ${d.absent.length ? `<p>${s ? '<strong>Повышенная нагрузка</strong><br>' : ''}В отпуске — ${esc(d.absent.join(', '))}</p>` : ''}
- ${s ? `<p>${cfg.enabled ? 'Напоминания включены' : 'Уведомления выключены'}<br>${s.open >= 0 ? 'Открытие · ' + leadText(s.open) : 'Открытие отключено'}<br>${s.close >= 0 ? 'Закрытие · ' + leadText(s.close) : 'Закрытие отключено'}</p>` : ''}
+ ${s ? `<p>${cfg.enabled ? 'Сигналы смен включены' : 'Сигналы смен выключены'}<br>${s.open >= 0 ? 'Открытие · ' + leadText(s.open) : 'Открытие отключено'}<br>${s.close >= 0 ? 'Закрытие · ' + leadText(s.close) : 'Закрытие отключено'}</p>` : ''}
  <div class="row wrap">${!d.vacation ? action('personal:' + date, 'Будильник', 'plus', 'btn primary') : ''}${action('leave:' + date, 'Отпуск', 'beach')}${ib('nav:bell', 'Настройки уведомлений', 'tune')}</div>`,
   );
 }
+
+// One mouse detent changes one month. Accumulate smaller trackpad movements
+// and ignore their trailing momentum until the gesture ends.
+let wheelDistance = 0,
+  wheelTime = 0,
+  wheelMoved = false;
+app.addEventListener(
+  'wheel',
+  (e) => {
+    if (
+      tab !== 'calendar' ||
+      modal.open ||
+      busy ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      e.altKey ||
+      !e.target.closest('.calendar-col') ||
+      Math.abs(e.deltaY) <= Math.abs(e.deltaX)
+    )
+      return;
+    e.preventDefault();
+    const gap = e.timeStamp - wheelTime;
+    const direction = Math.sign(e.deltaY);
+    if (gap > 160 || Math.sign(wheelDistance) !== direction) {
+      wheelDistance = 0;
+      wheelMoved = false;
+    }
+    wheelTime = e.timeStamp;
+    const notch = e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || Math.abs(e.deltaY) >= 80;
+    if (wheelMoved && (!notch || gap < 55)) return;
+    wheelDistance += e.deltaY;
+    if (!notch && Math.abs(wheelDistance) < 40) return;
+    wheelMoved = true;
+    guard(changeMonth)(direction);
+  },
+  { passive: false },
+);

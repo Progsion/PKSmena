@@ -104,7 +104,7 @@ function renderHeader() {
   document.documentElement.dataset.theme = cfg.theme;
   $('#top').innerHTML = `<button class="brand" data-a="nav:calendar">${logo}Смена</button>
  <nav>${tabs.map(([id, text]) => action('nav:' + id, text, id, 'nav ' + (id === tab ? 'active' : ''), id === tab ? 'aria-current="page"' : '')).join('')}</nav>
- <div class="tools">${action('nav:bell', `<span class="dot ${cfg.enabled ? 'on' : ''}"></span>${cfg.enabled ? 'Уведомления вкл.' : 'Уведомления выкл.'}`, '', 'status')}${ib('theme', dark ? 'Светлая тема' : 'Тёмная тема', dark ? 'sun' : 'moon', 'theme-button')}${ib('help', 'Как работает Смена', 'info')}</div>`;
+ <div class="tools">${action('nav:bell', `<span class="dot ${cfg.enabled || cfg.interval.enabled ? 'on' : ''}"></span>${cfg.enabled ? 'Уведомления вкл.' : cfg.interval.enabled ? 'Включён повтор' : 'Уведомления выкл.'}`, '', 'status')}${ib('theme', dark ? 'Светлая тема' : 'Тёмная тема', dark ? 'sun' : 'moon', 'theme-button')}${ib('help', 'Как работает Смена', 'info')}</div>`;
 }
 async function refresh() {
   const id = ++tickID;
@@ -173,7 +173,7 @@ function askLeave(fn) {
     true,
   );
 }
-async function save(next = structuredClone(draft), target = 'calendar') {
+async function save(next = structuredClone(draft), target = 'calendar', message = 'Изменения сохранены') {
   if (busy) return;
   busy = true;
   try {
@@ -185,7 +185,7 @@ async function save(next = structuredClone(draft), target = 'calendar') {
     await refresh();
     if (tab !== 'calendar') render();
     window.scrollTo(0, 0);
-    toast('Изменения сохранены');
+    toast(message);
   } finally {
     busy = false;
   }
@@ -511,11 +511,12 @@ function editLeave(index, date) {
 }
 function help() {
   showDialog(
-    'Смена · версия 0.4.0',
+    'Смена · версия 0.5.0',
     `<p>В «Графике смен» укажите названия, часы и первый день цикла. Порядок повторяется в обе стороны от этой даты.</p>
  <p>В «Дежурствах» добавьте свои обязанности, выберите порядок и задайте текст и время задач. Тему можно переключить значком солнца или луны.</p>
  <p>Кнопка «Будильник» работает и в выходной. Галочка у задачи отменяет сигнал только для одной смены. Повторное нажатие снимает отметку.</p>
- <p>В «Уведомлениях» включите общий переключатель и настройте автозапуск в трее. На вкладке «Звуки» выберите файл и громкость для каждой группы. Нажмите «Сохранить».</p>
+ <p>Листайте месяцы колёсиком над календарём. Справа над ним включите повтор. Нажмите на интервал, чтобы изменить текст и время напоминания.</p>
+ <p>В «Уведомлениях» включите сигналы смен и будильники, настройте автозапуск в трее. На вкладке «Звуки» выберите звук и громкость для каждой группы. Нажмите «Сохранить».</p>
  <p>${window.browserPreview ? 'Это демо. Уведомления видны внутри страницы. Браузер может приостанавливать их в фоне. Данные хранятся отдельно от Windows-приложения.' : 'Закрытие окна сворачивает приложение в область уведомлений. Для полного выхода нажмите правой кнопкой на значок «Смена» и выберите «Выход». Если автозапуск выключен, после перезагрузки откройте программу вручную.'}</p>
  <p>Календарь использует местное время. При выключенном компьютере и в режиме сна сигналы не звучат.</p>${action('cancel', 'Понятно', '', 'btn primary wide')}`,
   );
@@ -642,7 +643,11 @@ async function handle(a) {
     case 'delAlarm':
       draft.shifts[i].alarms.splice(+n, 1);
       break;
+    case 'openInterval':
+      settingsPanel = 'interval';
+      return goTab('bell');
     case 'settingsPanel':
+      if (!checkFields()) return;
       settingsPanel = key;
       render();
       if (key === 'popup') await updateMonitors();
@@ -654,6 +659,7 @@ async function handle(a) {
           JSON.stringify({
             config: draft,
             alarm: key === 'alarm',
+            previewInterval: key === 'interval',
             audio: key === 'alarm' ? '' : audio,
             alarmAudio: key === 'alarm' ? alarmAudio : '',
           }),
@@ -674,6 +680,11 @@ document.addEventListener(
 app.addEventListener('input', (e) => {
   const el = e.target,
     v = el.value;
+  if (el.dataset.interval) {
+    const k = el.dataset.interval;
+    draft.interval[k] = k === 'minutes' ? Number(v) : v;
+    return;
+  }
   if (el.id === 'volume' || el.id === 'alarmVolume') {
     draft[el.id] = Number(v);
     $('#' + el.id + 'Value').textContent = v + '%';
@@ -700,6 +711,34 @@ app.addEventListener(
   guard(async (e) => {
     const el = e.target,
       v = el.value;
+    if (el.id === 'quickInterval') {
+      const next = structuredClone(cfg);
+      next.interval.enabled = el.checked;
+      try {
+        await save(
+          next,
+          'calendar',
+          el.checked ? 'Повтор включён · интервал ' + next.interval.minutes + ' мин' : 'Повтор выключен',
+        );
+      } finally {
+        el.checked = cfg.interval.enabled;
+      }
+      return;
+    }
+    if (el.id === 'intervalEnabled') {
+      draft.interval.enabled = el.checked;
+      return;
+    }
+    if (el.id === 'intervalScope') {
+      if (v !== 'hours') {
+        draft.interval.from ||= '09:00';
+        draft.interval.to ||= '18:00';
+      }
+      draft.interval.scope = v;
+      $('#intervalHours').hidden = v !== 'hours';
+      $('#intervalHours').disabled = v !== 'hours';
+      return;
+    }
     if (el.id === 'autoStart') {
       draft.autoStart = el.checked;
       $('#startupHint').textContent = startupHint();

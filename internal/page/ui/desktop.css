@@ -1961,3 +1961,154 @@ dialog .stats {
     font-size: 12px;
   }
 }
+
+/* The rightmost switch acts immediately. Its label opens the editor. */
+.interval-quick {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 41px;
+  padding: 0 12px;
+  color: var(--secondary);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+  transition:
+    background 0.16s,
+    color 0.16s,
+    border-color 0.16s;
+}
+.interval-link {
+  min-height: 34px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.interval-link svg {
+  width: 18px;
+  height: 18px;
+}
+.interval-quick:has(input:checked) {
+  color: var(--current);
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--line));
+}
+.interval-link:hover {
+  color: var(--accent);
+}
+.interval-link:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.editor .pop-settings .setting-tabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.editor .interval-panel {
+  display: grid;
+  gap: clamp(9px, 2.2vh, 23px);
+}
+.editor .interval-panel :is(p, .field, .two) {
+  min-width: 0;
+  margin: 0;
+}
+.interval-panel .interval-options {
+  grid-template-columns: minmax(110px, 2fr) minmax(150px, 3fr);
+}
+.interval-panel fieldset {
+  padding: 0;
+  border: none;
+}
+.interval-panel small {
+  color: var(--muted);
+  line-height: 1.3;
+}
+.interval-panel .line {
+  gap: 10px;
+}
+.interval-panel .switch,
+.interval-panel .btn {
+  flex: none;
+}
+@media (max-width: 1050px) {
+  .commands .schedule-link,
+  .setting-tabs .segment svg {
+    display: none;
+  }
+  .interval-quick {
+    padding-inline: 9px;
+    gap: 8px;
+  }
+  .interval-link {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .editor .pop-settings .setting-tabs .segment {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 940px) {
+  .commands .btn {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 9px;
+  }
+  .commands .btn svg {
+    display: block;
+  }
+}
+@media (max-width: 740px), (max-height: 630px) {
+  .interval-quick,
+  .interval-link {
+    min-height: 33px;
+  }
+}
+@media (max-width: 575px) {
+  .interval-link span {
+    display: none;
+  }
+  .row.commands,
+  .interval-quick,
+  .pagehead .heading {
+    gap: 5px;
+  }
+  .interval-quick {
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 455px) {
+  main .pagehead {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    row-gap: 6px;
+  }
+  main .pagehead .heading,
+  main .pagehead .commands {
+    width: 100%;
+    justify-content: space-between;
+  }
+  main .pagehead .interval-link span,
+  main .pagehead .commands .btn {
+    display: inline-flex;
+  }
+  main .pagehead .commands .btn.primary {
+    margin-right: auto;
+  }
+}
+@media (max-height: 710px) {
+  .editor .interval-panel {
+    gap: 8px;
+  }
+  .editor .interval-panel :is(small, p) {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+}
+@media (max-height: 575px) {
+  .editor .interval-panel {
+    gap: 6px;
+  }
+  .editor .interval-panel > p {
+    display: none;
+  }
+}

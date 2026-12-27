@@ -116,6 +116,9 @@ func (p *player) play(t rota.Tone, alarm bool, path string) error {
 	if t.Mode == "mute" || t.Volume <= 0 {
 		return nil
 	}
+	if t.Mode == "beep" {
+		return p.systemSound(t.Volume)
+	}
 	if t.Mode == "file" && p.file(path, t.Volume) {
 		return nil
 	}

@@ -9,21 +9,29 @@ import (
 // History is private to the local profile, including across app restarts.
 type History map[string]int64
 type Notice struct {
-	Alarm  bool   `json:"alarm"`
-	Title  string `json:"title"`
-	Detail string `json:"detail"`
+	Interval bool   `json:"interval,omitempty"`
+	Alarm    bool   `json:"alarm"`
+	Title    string `json:"title"`
+	Detail   string `json:"detail"`
 }
 
 func (p *Plan) Due(now time.Time, seen History) []Notice {
 	var result []Notice
 	today := p.Day(now)
-	if !p.Enabled || today.Vacation {
+	if (!p.Enabled && !p.Interval.Enabled) || today.Vacation {
 		return nil
 	}
 	for key, ts := range seen {
 		if now.Unix()-ts > 7*86400 {
 			delete(seen, key)
 		}
+	}
+	// This switch is separate so turning it on does not enable other alarms.
+	if p.intervalDue(now, seen) {
+		result = append(result, p.Interval.Notice())
+	}
+	if !p.Enabled {
+		return result
 	}
 	for _, alarm := range today.Personal {
 		if alarm.Done {

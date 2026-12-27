@@ -34,12 +34,13 @@ type Session struct {
 	Plan     *rota.Plan
 	Seen     rota.History
 	Save     func(c rota.Config, files AudioFiles) error
-	Test     func(c rota.Config, alarm bool, audio []byte) error
+	Test     func(c rota.Config, n rota.Notice, audio []byte) error
 }
 type update struct {
 	Config rota.Config `json:"config"`
 	AudioFiles
-	Alarm bool `json:"alarm"`
+	Alarm           bool `json:"alarm"`
+	PreviewInterval bool `json:"previewInterval"`
 }
 
 func (s *Session) Call(method, body string) (any, error) {
@@ -87,6 +88,7 @@ func (s *Session) Call(method, body string) (any, error) {
 		if len(body) > 36<<20 || json.Unmarshal([]byte(body), &u) != nil {
 			return nil, errors.New("Не удалось прочитать настройки. Проверьте размер звукового файла.")
 		}
+		u.Config.Interval.Apply(s.Plan.Interval, time.Now())
 		// One preview should work even if the other picker is empty.
 		if method == "test" {
 			if u.Alarm {
@@ -103,7 +105,13 @@ func (s *Session) Call(method, body string) (any, error) {
 			return nil, errors.New("Размер звукового файла не может превышать 12 МБ.")
 		}
 		if method == "test" {
-			return nil, s.Test(plan.Config, u.Alarm, u.For(u.Alarm))
+			n := rota.Notice{Title: "Проверка уведомлений", Detail: "Так выглядит напоминание о смене."}
+			if u.PreviewInterval {
+				n = plan.Interval.Notice()
+			} else if u.Alarm {
+				n = rota.Notice{Title: "Проверка будильника", Detail: "Так выглядит напоминание о задаче.", Alarm: true}
+			}
+			return nil, s.Test(plan.Config, n, u.For(n.Alarm))
 		}
 		var undo func() error
 		if s.Startup != nil && plan.AutoStart != s.Plan.AutoStart {

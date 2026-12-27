@@ -48,7 +48,7 @@ function previewNotice(title, detail, json, bytes, alarm) {
     );
     player.volume = volume;
     player.play().catch(() => {});
-  } else if (sound === 'beep' && volume > 0) {
+  } else if ((sound === 'beep' || sound === 'tone') && volume > 0) {
     try {
       const ctx = new AudioContext();
       player = playing = {

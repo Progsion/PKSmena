@@ -20,7 +20,7 @@ func (c Config) Tone(alarm bool) Tone {
 func (c Config) validateSounds() error {
 	for i, name := range []string{"уведомлений", "будильников"} {
 		tone := c.Tone(i == 1)
-		if !oneOf(tone.Mode, "beep", "mute", "file") || tone.Volume < 0 || tone.Volume > 100 {
+		if !oneOf(tone.Mode, "beep", "tone", "mute", "file") || tone.Volume < 0 || tone.Volume > 100 {
 			return fmt.Errorf("Проверьте звук и громкость %s.", name)
 		}
 		if tone.Mode == "file" && (!validText(tone.File, 255) || !oneOf(strings.ToLower(fileExt(tone.File)), ".mp3", ".wav")) {

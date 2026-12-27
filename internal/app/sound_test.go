@@ -31,7 +31,7 @@ func TestStartupChangesOnlyOnSave(t *testing.T) {
 		registered = enable
 		return func() error { registered = before; return nil }, nil
 	}
-	s.Test = func(rota.Config, bool, []byte) error { return nil }
+	s.Test = func(rota.Config, rota.Notice, []byte) error { return nil }
 	u := update{Config: s.Plan.Config}
 	if u.Config.AutoStart {
 		t.Fatal("must opt in")
@@ -82,7 +82,8 @@ func TestIndependentFilesAndPreviews(t *testing.T) {
 	if s.Plan.Volume != 0 || s.Plan.AlarmVolume != 32 {
 		t.Fatal("volume did not persist")
 	}
-	s.Test = func(c rota.Config, alarm bool, data []byte) error {
+	s.Test = func(c rota.Config, n rota.Notice, data []byte) error {
+		alarm := n.Alarm
 		if alarm != u.Alarm || string(data) != string(u.For(alarm)) {
 			t.Fatal("wrong preview channel")
 		}

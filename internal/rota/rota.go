@@ -37,6 +37,7 @@ type Leave struct {
 }
 
 type Config struct {
+	Interval     IntervalReminder  `json:"interval"`
 	AutoStart    bool              `json:"autoStart"`
 	Volume       int               `json:"volume"`
 	AlarmSound   string            `json:"alarmSound"`
@@ -64,6 +65,7 @@ type Config struct {
 
 func Default(now time.Time) Config {
 	return Config{
+		Interval: DefaultInterval(),
 		Personal: []PersonalAlarm{}, Completed: map[string]bool{}, Anchor: now.Format(Date), Theme: "light", Duties: []Duty{}, DutyMode: "rotate", DutyMap: map[string]string{},
 		Shifts: []Shift{
 			{"day", "Дневная", "amber", "08:00", "20:00", 5, 5, []Alarm{}},
@@ -171,6 +173,9 @@ func (c Config) Validate() error {
 	if !oneOf(c.Position, "tl", "tr", "bl", "br", "center") || c.Timeout < 0 || c.Timeout > 600 {
 		return errors.New("Проверьте параметры уведомлений.")
 	}
+	if err := c.Interval.validate(); err != nil {
+		return err
+	}
 	if err := c.validateSounds(); err != nil {
 		return err
 	}
@@ -201,6 +206,9 @@ type Plan struct {
 }
 
 func New(c Config) (*Plan, error) {
+	if c.Interval == (IntervalReminder{}) {
+		c.Interval = DefaultInterval()
+	}
 	// Older profiles only had one sound, with no volume setting.
 	if c.AlarmSound == "" {
 		c.Volume = 100

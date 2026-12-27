@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"unsafe"
 
 	"github.com/lxn/win"
@@ -72,7 +73,30 @@ func (p *popup) clear() {
 	p.queue = nil
 	win.ShowWindow(p.hwnd, win.SW_HIDE)
 }
+func regular(a alert) bool { return a.notice.Interval && !a.preview }
+
+// Never build up old repeats when the popup stays visible until clicked.
+// Other alerts keep their order and are not sounded a second time.
+func (p *popup) cancelInterval() {
+	if len(p.queue) == 0 {
+		return
+	}
+	visible := regular(p.queue[0])
+	p.queue = slices.DeleteFunc(p.queue, regular)
+	if visible {
+		if len(p.queue) == 0 {
+			p.clear()
+			return
+		}
+		win.KillTimer(p.hwnd, 1)
+		p.player.stop()
+		_ = p.present(false)
+	}
+}
 func (p *popup) add(batch ...alert) error {
+	if slices.ContainsFunc(batch, regular) {
+		p.queue = slices.DeleteFunc(p.queue, regular)
+	}
 	// A pending manual notification must not hide a new alert.
 	win.KillTimer(p.hwnd, 1)
 	p.queue = append(batch, p.queue...)

@@ -169,17 +169,13 @@ func main() {
 		return
 	}
 	h.sess.Monitors = monitorChoices
-	h.sess.Test = func(c rota.Config, alarm bool, data []byte) error {
+	h.sess.Test = func(c rota.Config, n rota.Notice, data []byte) error {
 		if len(h.pop.queue) > 0 && h.pop.queue[0].preview {
 			h.pop.dismiss()
 		}
-		path, err := h.store.Audio(c, alarm, data, true)
+		path, err := h.store.Audio(c, n.Alarm, data, true)
 		if err != nil {
 			return err
-		}
-		n := rota.Notice{Title: "Проверка уведомлений", Detail: "Так выглядит напоминание о смене."}
-		if alarm {
-			n = rota.Notice{Title: "Проверка будильника", Detail: "Так выглядит напоминание о задаче.", Alarm: true}
 		}
 		return h.pop.add(alert{notice: n, cfg: c, path: path, preview: true})
 	}
@@ -189,7 +185,7 @@ func main() {
 			c := h.sess.Plan.Config
 			c.Sound = "mute"
 			c.Transparency = 35
-			passed = body == "ok" && h.sess.Test(c, false, nil) == nil && win.IsWindowVisible(h.pop.hwnd) && h.pop.checkOpacity(c.Transparency)
+			passed = body == "ok" && h.sess.Test(c, rota.Notice{Title: "Проверка уведомлений", Detail: "Проверка окна."}, nil) == nil && win.IsWindowVisible(h.pop.hwnd) && h.pop.checkOpacity(c.Transparency)
 			w.Dispatch(func() { win.DestroyWindow(h.window) })
 			return "ok"
 		}
@@ -202,6 +198,9 @@ func main() {
 			win.InvalidateRect(h.pop.hwnd, nil, false)
 		}
 		if method == "save" {
+			if !h.sess.Plan.Interval.Enabled {
+				h.pop.cancelInterval()
+			}
 			win.PostMessage(h.tray.HWnd, win.WM_TIMER, checkTimer, 0)
 		}
 		return result
@@ -305,5 +304,20 @@ func (h *host) verifyBackgroundAlarm() bool {
 	h.sess.Plan = p
 	h.checkAt(now)
 	h.checkAt(now)
-	return len(h.pop.queue) == 1 && h.pop.queue[0].notice.Alarm && win.IsWindowVisible(h.pop.hwnd) && !win.IsWindowVisible(h.tray.HWnd) && h.window == 0
+	if len(h.pop.queue) != 1 || !h.pop.queue[0].notice.Alarm || !win.IsWindowVisible(h.pop.hwnd) || win.IsWindowVisible(h.tray.HWnd) || h.window != 0 {
+		return false
+	}
+	// A repeat should work before WebView starts, with other alarms disabled.
+	p.Enabled = false
+	p.Interval = rota.DefaultInterval()
+	p.Interval.Enabled = true
+	p.Interval.Apply(rota.IntervalReminder{}, now.Add(-30*time.Minute))
+	h.checkAt(now)
+	h.checkAt(now)
+	h.checkAt(now.Add(30 * time.Minute))
+	if len(h.pop.queue) != 2 || h.pop.queue[0].notice != p.Interval.Notice() || !win.IsWindowVisible(h.pop.hwnd) {
+		return false
+	}
+	h.pop.cancelInterval()
+	return len(h.pop.queue) == 1 && h.pop.queue[0].notice.Alarm && win.IsWindowVisible(h.pop.hwnd)
 }
