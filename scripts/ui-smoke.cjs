@@ -30,6 +30,36 @@ async function run() {
     // The wheel only affects the calendar. A trackpad gesture advances once,
     // a reversal goes back and scrolling over the agenda does nothing.
     const original = today.slice(0, 7);
+    const state = (key) => L('[data-state="' + key + '"]').getAttribute('data-on');
+    assert.equal(await state('startup'), 'false');
+    assert.equal(await state('alerts'), 'false');
+    assert.equal(await L('[data-a="theme"] + [data-a="appearance"]').count(), 1);
+    const paint = (key) => L('[data-paint="' + key + '"]').click();
+    const variable = (selector, key) =>
+      L(selector)
+        .first()
+        .evaluate((el, k) => getComputedStyle(el).getPropertyValue(k).trim(), key);
+    await click('appearance');
+    assert.equal(await L('.paint-options button').count(), 4);
+    for (const [color, textColor] of [
+      ['#FFFFFF', '#000'],
+      ['#000000', '#fff'],
+    ]) {
+      await L('#hexValue').fill(color);
+      assert.equal(await variable('html', '--on-fill'), textColor);
+      assert.equal(await variable('html', '--brand-fill'), color);
+    }
+    await L('#resetColor').click();
+    assert.equal(await variable('html', '--brand-fill'), '');
+    await L('#hexValue').fill('#105E9D');
+    assert.equal(await variable('html', '--brand-fill'), '#105E9D');
+    await paint('restColor');
+    await L('#hexValue').fill('#3488D8');
+    assert.equal(await variable('.days .cell.off', '--bar'), '#3488D8');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-custom-accent'));
+    assert.equal(await page.evaluate(() => cfg.restColor), '');
+    assert.notEqual(await variable('.days .cell.off', '--bar'), '#3488D8');
     const after = await page.evaluate(() => {
       const d = dateOf(month + '-01');
       d.setMonth(d.getMonth() + 1);
@@ -70,12 +100,33 @@ async function run() {
     await L('.today.locate').waitFor();
     assert.equal(await day().evaluate((el) => getComputedStyle(el).animationName), 'today-glow');
     await click('today');
-    assert.equal(await day().evaluate((el) => getComputedStyle(el).animationName), 'today-glow');
+    await L('.today.locate').waitFor();
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const current = getComputedStyle($('.today'));
+        const veil = getComputedStyle($('.grid'), '::after');
+        return [
+          current.animationName,
+          current.animationDuration,
+          veil.animationName,
+          veil.animationDuration,
+          +current.zIndex > +veil.zIndex,
+          veil.pointerEvents,
+        ];
+      }),
+      ['today-glow', '2s', 'calendar-dim', '2s', true, 'none'],
+    );
+    await page.waitForTimeout(1000);
+    assert.ok(await page.evaluate(() => Number(getComputedStyle($('.grid'), '::after').opacity) > 0.9));
+    await L('.today.locate').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => getComputedStyle($('.grid'), '::after').content), 'none');
     assert.equal(await L('#quickInterval').isChecked(), false);
     assert.match(await L('.interval-link').innerText(), /30 мин/);
     await L('#quickInterval + span').click();
     await page.waitForFunction(() => cfg.interval.enabled && !busy);
     assert.equal(await page.evaluate(() => cfg.enabled), false);
+    assert.equal(await state('alerts'), 'true');
+    assert.equal(await state('startup'), 'false');
     const started = await page.evaluate(() => cfg.interval.startedAt);
     assert.ok(started > 0);
     await page.reload();
@@ -187,6 +238,16 @@ async function run() {
             const { x, y, width, height } = document.querySelector(sel).getBoundingClientRect();
             return [x, y, width, height];
           });
+        for (const el of document.querySelectorAll('.state-row, .tools .ib, .top nav')) {
+          const r = el.getBoundingClientRect();
+          if (
+            r.width < 10 ||
+            r.x < 0 ||
+            r.right > innerWidth ||
+            r.bottom > document.querySelector('header').getBoundingClientRect().bottom + 1
+          )
+            return 'header overflow';
+        }
         const quick = document.querySelector('.interval-quick').getBoundingClientRect();
         if (
           quick.right > innerWidth ||
@@ -366,15 +427,46 @@ async function run() {
       );
     }
     await submit();
-    await click('frame');
-    await L('#hexValue').fill('#009671');
-    assert.equal(await L('#dayPreview').evaluate((el) => el.style.getPropertyValue('--frame')), '#009671');
+    assert.equal(await L('[data-a=frame]').count(), 0);
+    await click('appearance');
+    for (const [width, height] of [
+      [774, 515],
+      [950, 650],
+      [1360, 840],
+    ]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(
+        await L('dialog').evaluate(
+          (el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1,
+        ),
+        'appearance overflow ' + width,
+      );
+    }
+    const selected = {
+      accentColor: '#056A70',
+      restColor: '#6188DD',
+      vacationColor: '#E57105',
+      todayColor: '#009671',
+    };
+    for (const [key, value] of Object.entries(selected)) {
+      await paint(key);
+      await L('#hexValue').fill(value);
+    }
+    assert.equal(await variable('#dayPreview', '--frame'), selected.todayColor);
     await submit();
-    await click('frame');
-    await L('#resetFrame').click();
-    assert.equal(await L('#dayPreview').evaluate((el) => el.style.getPropertyValue('--frame')), '');
+    await L('dialog').waitFor({ state: 'hidden' });
+    assert.deepEqual(
+      await page.evaluate(() => [cfg.shifts.length, draft.shifts.length]),
+      [2, 3],
+      'saving colors committed the shift draft',
+    );
+    assert.equal(await page.evaluate(() => draft.todayColor), selected.todayColor);
+    await click('appearance');
+    await paint('todayColor');
+    await L('#resetColor').click();
+    assert.equal(await variable('#dayPreview', '--frame'), selected.accentColor);
     await click('cancel');
-    assert.equal(await page.evaluate(() => draft.todayColor), '#009671');
+    assert.equal(await page.evaluate(() => draft.todayColor), selected.todayColor);
     await click('preset:1');
     assert.equal(await L('[data-step]').count(), 7);
     await click('build');
@@ -401,6 +493,9 @@ async function run() {
       '#009671',
     ]);
     assert.equal(await day().evaluate((el) => getComputedStyle(el).getPropertyValue('--frame')), '#009671');
+    assert.equal(await variable('.days .cell.off', '--bar'), selected.restColor);
+    assert.equal(await variable('html', '--brand-fill'), selected.accentColor);
+    assert.equal(await variable('.legend .vac', '--bar'), selected.vacationColor);
     const ink = () => day().evaluate((el) => getComputedStyle(el).getPropertyValue('--c'));
     const darkInk = await ink();
     assert.ok(darkInk);
@@ -426,6 +521,7 @@ async function run() {
     await L('dialog').waitFor({ state: 'hidden' });
     await click('nav:calendar');
     await L('.today .vac').waitFor();
+    assert.equal(await variable('.today.vac', '--bar'), selected.vacationColor);
     assert.equal(await L('.today .slot-duty').count(), 0);
     assert.equal(await L('.today .load').count(), 0);
     assert.doesNotMatch(await day().innerText(), /Склад/);
@@ -473,6 +569,7 @@ async function run() {
     await L('#timeout').selectOption('60');
     assert.equal(await L('#autoStart').isChecked(), false);
     await L('#autoStart + span').click();
+    assert.equal(await state('startup'), 'false', 'draft startup must not change the header');
     await click('settingsPanel:sounds');
     await L('#volume').fill('24');
     await L('#alarmVolume').fill('71');
@@ -537,7 +634,9 @@ async function run() {
     await page.reload();
     await L('.today .load').waitFor();
     assert.match(await day().innerText(), /Склад/);
-    await click('nav:bell');
+    assert.equal(await state('startup'), 'true');
+    assert.equal(await state('alerts'), 'true');
+    await L('.state-pair').click();
     assert.equal(await L('#enabled').isChecked(), true);
     assert.equal(await L('#transparency').inputValue(), '37');
     assert.equal(await L('#monitorSelect').count(), 0);
@@ -601,7 +700,7 @@ async function run() {
     assert.equal(await page.evaluate(() => cfg.autoStart), true, 'discarding draft changed startup');
     assert.deepEqual(errors, []);
     console.log(
-      'Passed: smooth wheel navigation, reduced motion, today highlight, full color palette, frame color, persistence across themes, repeat switch, repeat settings, Windows sound defaults, fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, startup settings, independent audio previews, task alignment, persistence and responsive layout.',
+      'Passed: appearance previews, saved colors, startup indicator, two-second spotlight, smooth wheel navigation, reduced motion, today highlight, full color palette, frame color, persistence across themes, repeat switch, repeat settings, Windows sound defaults, fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, startup settings, independent audio previews, task alignment, persistence and responsive layout.',
     );
   } catch (err) {
     console.error(errors, (await L('body').innerText()).slice(-800));

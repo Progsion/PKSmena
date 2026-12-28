@@ -877,9 +877,6 @@ dialog .stats {
   scrollbar-width: thin;
 }
 @media (max-width: 1260px) {
-  .top .status {
-    display: none;
-  }
   .top .nav {
     padding-inline: 10px;
   }

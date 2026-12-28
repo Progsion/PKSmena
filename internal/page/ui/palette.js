@@ -61,10 +61,10 @@ function fromHSV(h, s, v) {
   );
 }
 
-function paletteMarkup(frame) {
+function paletteMarkup(settings = false) {
   return `<section class="palette" aria-label="Выбор цвета">
- <div class="line"><strong>${frame ? 'Цвет рамки' : 'Цвет в календаре'}</strong>
- ${frame ? '<button type="button" class="link" id="resetFrame">По теме</button>' : ''}</div>
+ <div class="line"><strong id="paletteTitle">Цвет в календаре</strong>
+ ${settings ? '<button type="button" class="link" id="resetColor">По умолчанию</button>' : ''}</div>
  <div class="palette-row">
  <div class="swatches" role="group" aria-label="Готовые цвета">${colors
    .map(
@@ -80,7 +80,7 @@ function paletteMarkup(frame) {
  <div id="dayPreview" aria-label="Пример в календаре"><div class="line"><span>${Number(view.today.slice(-2))}</span><i></i></div><b class="truncate"></b><small></small></div>
  </div></section>`;
 }
-function bindPalette(initial, frame) {
+function bindPalette(initial, settings) {
   const plane = $('#colorPlane'),
     hue = $('#hue'),
     hex = $('#hexValue'),
@@ -90,24 +90,22 @@ function bindPalette(initial, frame) {
   let h, s, v;
   const state = { value: initial, preview };
   function preview() {
-    const sample = frame
-      ? shift(findDay(view.today)?.id, draft)
-      : {
-          name: $('#sname').value.trim() || 'Новая смена',
-          start: $('#start').value,
-          end: $('#end').value,
-        };
-    const tone = frame ? sample?.color || 'off' : state.value;
-    card.className = (frame ? 'frame-preview ' : '') + shade(tone);
-    card.style.cssText = (validHex(tone) ? tintVars(tone, dark) : '') + (frame ? frameVars(state.value) : '');
-    card.querySelector('i').innerHTML = icon(sample ? symbol(sample) : 'rest', 17);
-    card.querySelector('b').textContent = sample?.name || 'Сегодня';
-    card.querySelector('small').textContent = sample ? range(sample) : 'Календарь';
+    if (settings) return settings.update(state.value, card);
+    const sample = {
+      name: $('#sname').value.trim() || 'Новая смена',
+      start: $('#start').value,
+      end: $('#end').value,
+    };
+    card.className = shade(state.value);
+    card.style.cssText = validHex(state.value) ? tintVars(state.value, dark) : '';
+    card.querySelector('i').innerHTML = icon(symbol(sample), 17);
+    card.querySelector('b').textContent = sample.name;
+    card.querySelector('small').textContent = range(sample);
   }
   function draw(value, source) {
     const index = colors.indexOf(value);
-    const selected = index >= 0 ? presetHex[index] : value || (dark ? '#ABA5FF' : '#584BD9');
-    state.value = frame && index >= 0 ? selected : value;
+    const selected = index >= 0 ? presetHex[index] : value || settings.fallback;
+    state.value = settings && index >= 0 ? selected : value;
     if (source !== 'slider') [h, s, v] = toHSV(selected);
     if (source !== 'hex') hex.value = selected;
     hex.setCustomValidity('');
@@ -117,17 +115,20 @@ function bindPalette(initial, frame) {
     plane.style.setProperty('--y', (1 - v) * 100 + '%');
     $('.hex-box').style.setProperty('--chosen', selected);
     swatches.forEach((b, i) =>
-      b.setAttribute('aria-pressed', String(frame ? presetHex[i] === selected : i === index)),
+      b.setAttribute('aria-pressed', String(settings ? presetHex[i] === selected : i === index)),
     );
-    if (frame) $('#resetFrame').setAttribute('aria-pressed', String(!value));
+    if (settings) $('#resetColor').disabled = !value;
     preview();
   }
   swatches.forEach((b, i) => (b.onclick = () => draw(colors[i])));
-  if (frame) $('#resetFrame').onclick = () => draw('');
+  if (settings) $('#resetColor').onclick = () => draw('');
   hex.oninput = () => {
     const chosen = '#' + hex.value.replace(/^#/, '').toUpperCase();
     if (validHex(chosen)) draw(chosen, 'hex');
-    else hex.setCustomValidity('Введите шесть знаков HEX, например #18A681.');
+    else {
+      hex.setCustomValidity('Введите шесть знаков HEX, например #18A681.');
+      if (settings) $('#resetColor').disabled = false;
+    }
   };
   hex.onblur = () => {
     if (hex.validity.valid) hex.value = '#' + hex.value.replace(/^#/, '').toUpperCase();
@@ -168,12 +169,4 @@ function bindPalette(initial, frame) {
   };
   draw(initial);
   return state;
-}
-function editFrame() {
-  showDialog('Рамка сегодняшнего дня', paletteMarkup(true), 'Готово', () => {
-    draft.todayColor = palette.value;
-    modal.close();
-    render();
-  });
-  const palette = bindPalette(draft.todayColor, true);
 }

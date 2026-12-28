@@ -190,10 +190,11 @@ func main() {
 			return "ok"
 		}
 		result := h.sess.Handle(method, body)
-		if method == "theme" {
+		if method == "theme" || method == "appearance" {
 			captionTheme(h.window, h.sess.Plan.Theme)
 			for i := range h.pop.queue {
 				h.pop.queue[i].cfg.Theme = h.sess.Plan.Theme
+				h.pop.queue[i].cfg.Appearance = h.sess.Plan.Appearance
 			}
 			win.InvalidateRect(h.pop.hwnd, nil, false)
 		}

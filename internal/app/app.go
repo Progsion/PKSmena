@@ -69,6 +69,20 @@ func (s *Session) Call(method, body string) (any, error) {
 		}
 		s.Plan.Completed = c.Completed
 		return c.Completed, nil
+	case "appearance":
+		// Save just the colors, leaving the current tab's unsaved edits in the UI.
+		c := s.Plan.Config
+		if len(body) > 512 || json.Unmarshal([]byte(body), &c.Appearance) != nil {
+			return nil, errors.New("Не удалось прочитать настройки оформления.")
+		}
+		if err := c.Validate(); err != nil {
+			return nil, err
+		}
+		if err := s.Save(c, AudioFiles{}); err != nil {
+			return nil, err
+		}
+		s.Plan.Appearance = c.Appearance
+		return c.Appearance, nil
 	case "theme":
 		// Only persist the theme. An unsaved editor draft stays in the UI.
 		c := s.Plan.Config

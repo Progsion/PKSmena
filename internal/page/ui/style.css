@@ -173,8 +173,7 @@ nav {
   height: 100%;
   gap: clamp(14px, 2.6vw, 42px);
 }
-.nav,
-.status {
+.nav {
   font-size: 15px;
   font-weight: 550;
   color: #616b82;
@@ -205,11 +204,6 @@ nav {
 }
 .tools {
   gap: 10px;
-}
-.status {
-  font-size: 13px;
-  font-weight: 500;
-  gap: 7px;
 }
 .dot,
 .kicker i {
@@ -1150,9 +1144,6 @@ form > .line {
   }
 }
 @media (max-width: 1110px) {
-  .status {
-    display: none;
-  }
   .dashboard {
     grid-template-columns: minmax(0, 1fr) 248px;
     gap: 16px;
@@ -1257,9 +1248,6 @@ form > .line {
   .brand svg {
     width: 32px;
     height: 32px;
-  }
-  .status {
-    display: flex;
   }
   nav {
     order: 3;
@@ -1392,9 +1380,6 @@ form > .line {
   .hero {
     height: 204px;
   }
-  .status {
-    font-size: 11px;
-  }
   .tools {
     gap: 2px;
   }
@@ -1477,9 +1462,6 @@ form > .line {
 .hero-date {
   color: white;
   text-shadow: 0 1px 5px #1e205f99;
-}
-.status:hover {
-  color: var(--accent);
 }
 @media (min-width: 790px) {
   .editorhead {

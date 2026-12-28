@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"unsafe"
 
 	"github.com/lxn/win"
@@ -206,9 +207,20 @@ func (p *popup) paint(dc win.HDC) {
 		accent = win.RGB(171, 165, 255)
 		muted = win.RGB(171, 180, 207)
 	}
+	stripe := accent
+	if value := a.cfg.AccentColor; len(value) == 7 {
+		if code, err := strconv.ParseUint(value[1:], 16, 24); err == nil {
+			stripe = win.RGB(byte(code>>16), byte(code>>8), byte(code))
+			// A neutral title remains readable even with a white or black stripe.
+			accent = win.RGB(28, 35, 58)
+			if dark {
+				accent = win.RGB(240, 242, 255)
+			}
+		}
+	}
 	fill(dc, r, bg)
 	r.Right = px(5)
-	fill(dc, r, accent)
+	fill(dc, r, stripe)
 	win.SetBkMode(dc, win.TRANSPARENT)
 	win.DrawIconEx(dc, px(21), px(14), p.icon, px(26), px(26), 0, 0, win.DI_NORMAL)
 	textLine(dc, "Смена", 56, px(16), 15, 600, accent, false)

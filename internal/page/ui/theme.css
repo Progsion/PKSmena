@@ -21,10 +21,10 @@
 [data-theme='dark'] .steps {
   border-color: var(--line);
 }
-[data-theme='dark'] :is(.nav, .status, .ib, .month svg, .legend, .stat, .subtle, .steps .ib) {
+[data-theme='dark'] :is(.nav, .ib, .month svg, .legend, .stat, .subtle, .steps .ib) {
   color: var(--secondary);
 }
-[data-theme='dark'] :is(.nav.active, .nav:hover, .status:hover, .theme-button, .ib:hover, .steps .ib:hover) {
+[data-theme='dark'] :is(.nav.active, .nav:hover, .theme-button, .ib:hover, .steps .ib:hover) {
   color: var(--accent);
 }
 [data-theme='dark'] .ib:hover {

@@ -48,14 +48,6 @@ html {
   .tools {
     gap: 6px;
   }
-  .tools .status {
-    margin-right: 8px;
-  }
-}
-@media (min-width: 791px) and (max-width: 1230px) {
-  .tools .status {
-    display: none;
-  }
 }
 @media (min-width: 791px) and (max-width: 990px) {
   .nav {
@@ -100,9 +92,6 @@ html {
   }
   nav {
     gap: 4px;
-  }
-  .status {
-    display: none;
   }
   .heading .month svg {
     width: 14px;

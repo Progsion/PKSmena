@@ -182,7 +182,7 @@ function monthDays() {
 }
 function calendarBody() {
   return `<div class="dashboard"><div class="calendar-col">
- <section class="panel grid ${cfg.duties.length ? 'has-duties' : ''}" style="${frameVars(cfg.todayColor)}">
+ <section class="panel grid ${cfg.duties.length ? 'has-duties' : ''}">
  <div class="week">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((d) => '<span>' + d + '</span>').join('')}</div>
  <div class="month-viewport">${monthDays()}</div></section>
  <div class="legend"><span>${icon('alarm', 15)} Будильник</span><span>${icon('bolt', 14)} Повышенная нагрузка</span><span class="vac">${icon('beach', 16)} Отпуск</span><span>${icon('moon', 15)} Ночная смена</span></div>
@@ -313,5 +313,5 @@ async function highlightToday() {
   void cell.offsetWidth;
   cell.classList.add('locate');
   clearTimeout(glowTimer);
-  glowTimer = setTimeout(() => cell.classList.remove('locate'), 1600);
+  glowTimer = setTimeout(() => cell.classList.remove('locate'), 2000);
 }

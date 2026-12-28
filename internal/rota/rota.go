@@ -36,8 +36,17 @@ type Leave struct {
 	To   string `json:"to"`
 }
 
+// Empty colors follow the theme. The embedded fields retain 0.6's flat JSON
+// layout, including any previously selected border for the current day.
+type Appearance struct {
+	AccentColor   string `json:"accentColor"`
+	RestColor     string `json:"restColor"`
+	VacationColor string `json:"vacationColor"`
+	TodayColor    string `json:"todayColor"`
+}
+
 type Config struct {
-	TodayColor   string            `json:"todayColor"` // Empty follows the current theme.
+	Appearance
 	Interval     IntervalReminder  `json:"interval"`
 	AutoStart    bool              `json:"autoStart"`
 	Volume       int               `json:"volume"`
@@ -111,8 +120,10 @@ func validText(s string, limit int) bool {
 	return utf8.RuneCountInString(s) <= limit && strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\x00\r\n")
 }
 func (c Config) Validate() error {
-	if c.TodayColor != "" && !hexColor.MatchString(c.TodayColor) {
-		return errors.New("Выберите цвет рамки сегодняшнего дня.")
+	for _, color := range []string{c.AccentColor, c.RestColor, c.VacationColor, c.TodayColor} {
+		if color != "" && !hexColor.MatchString(color) {
+			return errors.New("Укажите цвет в формате #RRGGBB.")
+		}
 	}
 	if !validDate(c.Anchor) {
 		return errors.New("Выберите дату начала цикла с 1900 по 2199 год.")

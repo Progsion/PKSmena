@@ -103,9 +103,10 @@ async function switchTheme() {
 function renderHeader() {
   const dark = cfg.theme === 'dark';
   document.documentElement.dataset.theme = cfg.theme;
+  applyAppearance(cfg);
   $('#top').innerHTML = `<button class="brand" data-a="nav:calendar">${logo}Смена</button>
  <nav>${tabs.map(([id, text]) => action('nav:' + id, text, id, 'nav ' + (id === tab ? 'active' : ''), id === tab ? 'aria-current="page"' : '')).join('')}</nav>
- <div class="tools">${action('nav:bell', `<span class="dot ${cfg.enabled || cfg.interval.enabled ? 'on' : ''}"></span>${cfg.enabled ? 'Уведомления вкл.' : cfg.interval.enabled ? 'Включён повтор' : 'Уведомления выкл.'}`, '', 'status')}${ib('theme', dark ? 'Светлая тема' : 'Тёмная тема', dark ? 'sun' : 'moon', 'theme-button')}${ib('help', 'Как работает Смена', 'info')}</div>`;
+ <div class="tools">${statusButton()}${ib('theme', dark ? 'Светлая тема' : 'Тёмная тема', dark ? 'sun' : 'moon', 'theme-button')}${ib('appearance', 'Оформление', 'palette', 'palette-button')}${ib('help', 'Как работает Смена', 'info')}</div>`;
 }
 async function refresh() {
   const id = ++tickID;
@@ -276,9 +277,6 @@ function schedule() {
  ${ib('shift:' + i, 'Изменить смену', 'edit')}${ib('removeShift:' + i, 'Удалить смену', 'trash', 'delete')}</div>`,
    )
    .join('')}</div>
- <button class="frame-setting" data-a="frame" type="button" aria-label="Цвет рамки сегодняшнего дня">
- <span class="frame-icon" style="${frameVars(draft.todayColor)}">${Number(view.today.slice(-2))}</span>
- <span>Рамка сегодняшнего дня</span><small>${draft.todayColor || 'По теме'}</small>${icon('arrow', 17)}</button>
  <div class="hint">${icon('info')} Если конец совпадает с началом, смена длится 24 часа. Более раннее время окончания означает переход через полночь.</div>
  </section>
  <section class="panel block"><h2>Повторяющийся цикл</h2>
@@ -318,7 +316,7 @@ function editShift(key) {
     `<label class="field">Название<input id="sname" maxlength="40" required value="${esc(s.name)}" placeholder="Например, Смена 3"></label>
  <div class="two"><label class="field">Начало<input type="time" required id="start" value="${s.start}"></label>
  <label class="field">Конец<input type="time" required id="end" value="${s.end}"></label></div>
- <p id="duration"></p>${paletteMarkup(false)}`,
+ <p id="duration"></p>${paletteMarkup()}`,
     isNew ? 'Добавить' : 'Готово',
     () => {
       const name = $('#sname').value.trim();
@@ -340,7 +338,7 @@ function editShift(key) {
       render();
     },
   );
-  const palette = bindPalette(s.color, false);
+  const palette = bindPalette(s.color);
   const update = () => {
     palette.preview();
     const v = { start: $('#start').value, end: $('#end').value };
@@ -523,12 +521,12 @@ function editLeave(index, date) {
 }
 function help() {
   showDialog(
-    'Смена · версия 0.6.0',
-    `<p>В «Графике смен» укажите названия, часы и первый день цикла. В редакторе смены выберите её цвет. Под списком смен настройте рамку сегодняшнего дня.</p>
+    'Смена · версия 0.7.0',
+    `<p>В «Графике смен» укажите названия, часы и первый день цикла. В редакторе смены выберите её цвет. Значок палитры рядом с переключателем темы открывает цвета приложения, выходных, отпуска и рамки сегодняшнего дня.</p>
  <p>В «Дежурствах» добавьте свои обязанности, выберите порядок и задайте текст и время задач. Тему можно переключить значком солнца или луны.</p>
  <p>Кнопка «Будильник» работает и в выходной. Галочка у задачи отменяет сигнал только для одной смены. Повторное нажатие снимает отметку.</p>
- <p>Листайте месяцы колёсиком. Кнопка «Сегодня» вернёт к текущей дате и подсветит её. Справа над ним включите повтор. Нажмите на интервал, чтобы изменить текст и время напоминания.</p>
- <p>В «Уведомлениях» включите сигналы смен и будильники, настройте автозапуск в трее. На вкладке «Звуки» выберите звук и громкость для каждой группы. Нажмите «Сохранить».</p>
+ <p>Листайте месяцы колёсиком. Кнопка «Сегодня» вернёт к текущей дате и выделит её на две секунды. Справа над ним включите повтор. Нажмите на интервал, чтобы изменить текст и время напоминания.</p>
+ <p>Индикаторы вверху показывают состояние уведомлений и автозапуска. Нажмите на них, чтобы открыть настройки. На вкладке «Звуки» выберите звук и громкость для каждой группы. Нажмите «Сохранить».</p>
  <p>${window.browserPreview ? 'Это демо. Уведомления видны внутри страницы. Браузер может приостанавливать их в фоне. Данные хранятся отдельно от Windows-приложения.' : 'Закрытие окна сворачивает приложение в область уведомлений. Для полного выхода нажмите правой кнопкой на значок «Смена» и выберите «Выход». Если автозапуск выключен, после перезагрузки откройте программу вручную.'}</p>
  <p>Календарь использует местное время. При выключенном компьютере и в режиме сна сигналы не звучат.</p>${action('cancel', 'Понятно', '', 'btn primary wide')}`,
   );
@@ -568,8 +566,8 @@ async function handle(a) {
       return refresh();
     case 'today':
       return highlightToday();
-    case 'frame':
-      return editFrame();
+    case 'appearance':
+      return editAppearance();
     case 'agenda':
       agendaPage += i;
       $('.agenda').outerHTML = agenda();

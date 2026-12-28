@@ -26,6 +26,6 @@ func HTML(bootstrap string) string {
 		"/*STYLE*/", parts("style.css", "duties.css", "theme.css", "desktop.css", "appearance.css"),
 		"/*BOOT*/", bootstrap,
 		"/*ICONS*/", parts("icons.js"),
-		"/*APP*/", parts("app.js", "palette.js", "duties.js", "calendar.js", "notifications.js"),
+		"/*APP*/", parts("app.js", "palette.js", "appearance.js", "duties.js", "calendar.js", "notifications.js"),
 	).Replace(parts("index.html"))
 }
