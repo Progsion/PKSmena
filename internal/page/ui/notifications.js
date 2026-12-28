@@ -19,6 +19,8 @@ function personalRow(a, i, editable = true, button = '') {
  </div>`;
 }
 async function commitAlarm(c) {
+  // The tray may have changed the interval while the alarm editor was open.
+  c.interval = structuredClone((tab === 'calendar' ? cfg : draft).interval);
   if (tab === 'calendar') return save(c);
   draft = c;
   modal.close();
@@ -45,8 +47,7 @@ function editPersonal(date, index = null) {
     old ? 'Изменить будильник' : 'Новый будильник',
     `
  <label class="field">О чём напомнить<input required maxlength="120" type="text" id="personalText" placeholder="Например, сегодня вечером смена" value="${esc(a.text)}"></label>
- <div class="two"><label class="field"><span id="alarmDateLabel">Дата</span>${inputDate('personalDate', a.from)}</label>
- <label class="field">Время<input required id="personalTime" type="time" value="${a.time}"></label></div>
+ <div class="two">${dateField('personalDate', 'Дата', a.from)}${timeField('personalTime', 'Время', a.time)}</div>
  <label class="field">Повтор<select id="personalRepeat">${options(repeatOptions(c), mode)}</select></label>
  <div class="line">Будильник включён ${toggle('id="personalEnabled"', a.enabled, 'Будильник включён')}</div>
  ${!c.enabled ? `<div class="line master-alarm">Включить сигналы смен и будильники ${toggle('id="alarmEnableAll"', false, 'Включить сигналы смен и будильники')}</div><p id="masterHint">Сигналы смен и будильники выключены.</p>` : ''}
@@ -84,7 +85,7 @@ function editPersonal(date, index = null) {
   );
   const update = () => {
     const rule = $('#personalRepeat').value;
-    $('#alarmDateLabel').textContent = rule === 'once' ? 'Дата' : 'Начиная с';
+    $('#personalDateLabel').textContent = rule === 'once' ? 'Дата' : 'Начиная с';
     $('#personalHint').textContent =
       rule === 'rest'
         ? 'Сигнал прозвучит в дни без назначенной смены. Личный отпуск пропускается.'
@@ -285,8 +286,8 @@ function intervalPanel() {
    r.scope,
  )}</select></label></div>
  <fieldset class="two" id="intervalHours" ${r.scope === 'hours' ? '' : 'hidden disabled'}>
- <label class="field">С<input type="time" data-interval="from" required value="${esc(r.from)}"></label>
- <label class="field">До<input type="time" data-interval="to" required value="${esc(r.to)}"></label></fieldset>
+ ${timeField('intervalFrom', 'С', r.from, 'data-interval="from"')}
+ ${timeField('intervalTo', 'До', r.to, 'data-interval="to"')}</fieldset>
  <p>Отсчёт начинается при включении. В личном отпуске повтор приостанавливается.</p>
  <div class="line"><small>Звук из группы «Уведомления»</small>${action('test:interval', 'Проверить', 'play', 'btn compact')}</div>
  </section>`;

@@ -22,6 +22,94 @@ async function run() {
     await L('#toast.show:not(.err)').waitFor();
   };
   const day = () => L('.days:not([inert]) .cell.today');
+  const picker = L('.value-picker');
+  // Use real pointer coordinates: dispatching click() on the input would miss
+  // a wrapping label that also activates it from the surrounding whitespace.
+  const checkedFields = new Set();
+  const checkPickerBounds = async (field, kind) => {
+    if (checkedFields.has(field)) return;
+    const input = L(field);
+    await input.scrollIntoViewIfNeeded();
+    const area = await input.evaluate((el) => {
+      const rect = (node) => node?.getBoundingClientRect().toJSON();
+      const label = document.getElementById(el.getAttribute('aria-labelledby'));
+      const display = el.nextElementSibling;
+      return {
+        label: rect(label),
+        name: label?.textContent || el.getAttribute('aria-label'),
+        input: rect(el),
+        display: rect(display),
+        row: rect(el.closest('.field')),
+        icon: rect(display.querySelector('svg')),
+      };
+    });
+    const { input: r, label, row, icon } = area;
+    assert.ok(area.name, field + ' missing accessible name');
+    for (const key of ['left', 'right', 'top', 'bottom'])
+      assert.ok(Math.abs(r[key] - area.display[key]) <= 1, field + ' display ' + key);
+    if (label) {
+      const outside = [
+        [label.left + 5, label.top + label.height / 2],
+        [r.left + 12, r.top - 2],
+      ];
+      if (row.right - r.right > 12)
+        outside.push([r.right + 4, r.top + r.height / 2], [row.right - 5, r.top + r.height / 2]);
+      for (const [x, y] of outside) {
+        await page.mouse.click(x, y);
+        assert.equal(await picker.count(), 0, field + ' opened outside at ' + x + ', ' + y);
+      }
+    }
+    await page.mouse.click(icon.left + icon.width / 2, icon.top + icon.height / 2);
+    await L('.' + kind + '-picker[open]').waitFor();
+    await cancelPicker();
+    if (field === '#anchor' || field === '#start') {
+      for (const x of [r.left + 2, r.right - 2]) {
+        await page.mouse.click(x, r.top + r.height / 2);
+        await L('.' + kind + '-picker[open]').waitFor();
+        await cancelPicker();
+      }
+      await input.press('Enter');
+      await L('.' + kind + '-picker[open]').waitFor();
+      await cancelPicker();
+    }
+    checkedFields.add(field);
+  };
+  const openPicker = async (field, kind) => {
+    await checkPickerBounds(field, kind);
+    await L(field).click();
+    await L('.' + kind + '-picker[open]').waitFor();
+    assert.ok(
+      await picker.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return (
+          r.left >= 0 &&
+          r.top >= 0 &&
+          r.bottom <= innerHeight + 1 &&
+          r.right <= innerWidth + 1 &&
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.scrollHeight <= el.clientHeight + 1
+        );
+      }),
+      field + ' picker overflow',
+    );
+  };
+  const cancelPicker = async () => {
+    await page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'detached' });
+  };
+  const checkDismiss = async (field, kind) => {
+    const before = await L(field).inputValue();
+    await openPicker(field, kind);
+    await cancelPicker();
+    assert.equal(await L(field).inputValue(), before);
+  };
+  const acceptTime = async (field, value) => {
+    await openPicker(field, 'time');
+    await page.keyboard.type(value.replace(':', ''));
+    await L('[data-accept]').click();
+    await picker.waitFor({ state: 'detached' });
+    assert.equal(await L(field).inputValue(), value);
+  };
   try {
     await page.goto(pathToFileURL(path.resolve('dist/Smena-preview.html')).href);
     await day().waitFor();
@@ -39,6 +127,12 @@ async function run() {
       L(selector)
         .first()
         .evaluate((el, k) => getComputedStyle(el).getPropertyValue(k).trim(), key);
+    await page.evaluate(() => window.syncInterval(true, Date.now()));
+    assert.equal(await L('#quickInterval').isChecked(), true);
+    assert.equal(await state('alerts'), 'true');
+    await page.evaluate(() => window.syncInterval(false, 0));
+    assert.equal(await L('#quickInterval').isChecked(), false);
+    assert.equal(await state('alerts'), 'false');
     await click('appearance');
     assert.equal(await L('.paint-options button').count(), 4);
     for (const [color, textColor] of [
@@ -138,9 +232,15 @@ async function run() {
     assert.equal(await L('#intervalScope').inputValue(), 'any');
     assert.equal(await L('#intervalHours').isVisible(), false);
     await L('#intervalScope').selectOption('hours');
-    await L('[data-interval=from]').fill('21:00');
-    await L('[data-interval=to]').fill('07:30');
+    await acceptTime('[data-interval=from]', '21:00');
+    await acceptTime('[data-interval=to]', '07:30');
     await L('#intervalText').fill('Проверить <плиту>');
+    await page.evaluate(() => window.syncInterval(false, 0));
+    assert.equal(await L('#intervalEnabled').isChecked(), false);
+    assert.equal(await L('#intervalText').inputValue(), 'Проверить <плиту>');
+    assert.equal(await page.evaluate(() => draft.interval.from), '21:00');
+    await page.evaluate((start) => window.syncInterval(true, start), started);
+    assert.equal(await L('#intervalEnabled').isChecked(), true);
     await L('#intervalMinutes').fill('0');
     await click('save');
     assert.ok(await L('#intervalMinutes').evaluate((el) => !el.validity.valid));
@@ -291,7 +391,157 @@ async function run() {
       await L('dialog').evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
       'alarm dialog overflow',
     );
+    // Test nested pickers at the minimum window size, including rollovers.
+    await L('#personalTime').fill('23:59');
+    await openPicker('#personalTime', 'time');
+    const dial = L('.dial');
+    // Follow the same two painted labels from 59 through 00. The selected
+    // value is available for immediate confirmation while the rows move.
+    const drum = await dial.last().evaluate(async (el) => {
+      const row = el.querySelector('[data-step="0"]');
+      const next = el.querySelector('[data-step="1"]');
+      const before = row.getBoundingClientRect().top;
+      const wheel = (dy) =>
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true }));
+      wheel(120);
+      const samples = [];
+      for (let i = 0; i < 80; i++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        samples.push(row.getBoundingClientRect().top);
+        if (next.dataset.step === '0' && Math.abs(next.getBoundingClientRect().top - before) < 0.05) break;
+      }
+      return {
+        intermediate: samples.some((y) => y < before - 0.1 && y > before - 31),
+        visible: row.isConnected,
+        previous: row.textContent,
+        current: next.textContent,
+        selected: next.dataset.step,
+      };
+    });
+    assert.deepEqual(drum, {
+      intermediate: true,
+      visible: true,
+      previous: '59',
+      current: '00',
+      selected: '0',
+    });
+    await cancelPicker();
+    await L('#personalTime').fill('10:10');
+    await openPicker('#personalTime', 'time');
+    const speeds = await dial.last().evaluate((el) => {
+      const wheel = (amount, mode = 0) =>
+        el.dispatchEvent(
+          new WheelEvent('wheel', { deltaY: amount, deltaMode: mode, cancelable: true, bubbles: true }),
+        );
+      const read = () => Number(el.getAttribute('aria-valuenow'));
+      wheel(120);
+      const one = read();
+      wheel(120);
+      wheel(120);
+      const fast = read();
+      wheel(-120);
+      const reversed = read();
+      wheel(15);
+      wheel(15);
+      wheel(15);
+      const fine = read();
+      wheel(-3, 1);
+      return { one, fast, reversed, fine, lines: read() };
+    });
+    assert.equal(speeds.one, 11);
+    assert.ok(speeds.fast > 13 && speeds.fast <= 16);
+    assert.equal(speeds.reversed, 9);
+    assert.equal(speeds.fine, 10);
+    assert.equal(speeds.lines, 9);
+    await L('[data-accept]').click();
+    await picker.waitFor({ state: 'detached' });
+    assert.equal(await L('#personalTime').inputValue(), '10:09');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openPicker('#personalTime', 'time');
+    assert.equal(
+      await dial.first().evaluate((el) => {
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, cancelable: true }));
+        return el.querySelector('[data-step="0"]').textContent;
+      }),
+      '11',
+    );
+    await cancelPicker();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await L('#personalTime').fill('23:59');
+    await openPicker('#personalTime', 'time');
+    await dial.last().hover();
+    await page.mouse.wheel(0, 120);
+    await page.waitForFunction(
+      () => document.querySelectorAll('.dial')[1].getAttribute('aria-valuenow') === '0',
+    );
+    assert.equal(await dial.first().getAttribute('aria-valuenow'), '23');
+    await dial.first().press('ArrowDown');
+    await L('[data-accept]').click();
+    await picker.waitFor({ state: 'detached' });
+    assert.equal(await L('#personalTime').inputValue(), '00:00');
+    await openPicker('#personalTime', 'time');
+    await dial.last().locator('[data-step="1"]').click();
+    assert.equal(await dial.last().getAttribute('aria-valuenow'), '1');
+    await cancelPicker();
+    assert.equal(await L('#personalTime').inputValue(), '00:00');
+    assert.equal(await L('#modal[open]').count(), 1);
+    await L('#personalDate').fill('2027-12-31');
+    await openPicker('#personalDate', 'date');
+    const rolling = await picker.evaluate((el) => {
+      const wheel = (deltaY) =>
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
+      wheel(120);
+      const title = el.querySelector('.picker-title .mini-digit');
+      const pair = [title.dataset.earlier, title.dataset.later];
+      const faces = el.querySelectorAll('.mini-grid .mini-digit[data-earlier][data-later]').length;
+      wheel(120);
+      wheel(-120);
+      return { pair, faces, rolling: el.classList.contains('rolling-date') };
+    });
+    assert.deepEqual(rolling, { pair: ['Декабрь 2027', 'Январь 2028'], faces: 42, rolling: true });
+    await L('.date-picker:not(.rolling-date)').waitFor();
+    assert.match(await L('.picker-title').innerText(), /Январь 2028/);
+    await L('[data-back]').click();
+    await L('.date-picker:not(.rolling-date)').waitFor();
+    assert.match(await L('.picker-title').innerText(), /Декабрь 2027/);
+    await L('.mini-grid').hover();
+    await page.mouse.wheel(0, 120);
+    await L('.mini-grid [data-value="2028-01-15"]').waitFor();
+    await L('[data-forward]').click();
+    await L('.mini-grid [data-value="2028-02-29"]').click();
+    await picker.waitFor({ state: 'detached' });
+    assert.equal(await L('#personalDate').inputValue(), '2028-02-29');
+    await openPicker('#personalDate', 'date');
+    await L('.picker-title').click();
+    await L('.picker-title').click();
+    await L('.mini-choices [data-value="2027"]').click();
+    await L('.mini-choices [data-value="1"]').click();
+    assert.equal(await L('.mini-grid [data-value="2027-02-28"][tabindex="0"]').count(), 1);
+    await cancelPicker();
+    assert.equal(await L('#personalDate').inputValue(), '2028-02-29');
+    for (const [value, button] of [
+      ['1900-01-01', 'back'],
+      ['2199-12-31', 'forward'],
+    ]) {
+      await L('#personalDate').fill(value);
+      await openPicker('#personalDate', 'date');
+      assert.ok(await L('[data-' + button + ']').isDisabled());
+      await cancelPicker();
+    }
+    await page.mouse.click(10, 10);
+    await L('#modal').waitFor({ state: 'hidden' });
+    await click('nav:beach');
+    await click('leave:new');
+    await L('#from').fill('2027-01-01');
+    await L('#to').fill('2027-01-01');
+    await openPicker('#from', 'date');
+    await L('.mini-grid [data-value="2027-01-12"]').click();
+    await picker.waitFor({ state: 'detached' });
+    assert.equal(await L('#to').inputValue(), '2027-01-12');
+    assert.equal(await L('#to + .picker-display').innerText(), '12.01.2027');
+    await checkDismiss('#to', 'date');
     await click('cancel');
+    await click('nav:calendar');
     await page.setViewportSize({ width: 1360, height: 840 });
     assert.equal(await page.evaluate(() => remaining(90061000, 0)), '1 дн. 01:01:01');
     assert.match(await L('#countdown').textContent(), /\d{2}:\d{2}:\d{2}/);
@@ -304,6 +554,7 @@ async function run() {
     await L('html[data-theme="dark"]').waitFor();
     await click('nav:duty');
     await click('dutyExamples');
+    await checkDismiss('#dutyStart', 'date');
     await click('task:new');
     await L('#taskText').fill('Проверить <плиту>');
     await L('#taskTime').fill('11:25');
@@ -370,8 +621,8 @@ async function run() {
     await L('.duty-pick').nth(1).click();
     await click('task:new');
     await L('#taskText').fill('Помыть посуду');
-    await L('#taskTime').fill('03:10');
-    assert.match(await L('#taskHint').innerText(), /\+1 день/);
+    await acceptTime('#taskTime', '03:10');
+    assert.match(await L('#taskHint').innerText(), /после полуночи/);
     await submit();
     await click('save');
     await saved();
@@ -389,10 +640,12 @@ async function run() {
     await click('pick:03');
     await click('today');
     await click('nav:cycle');
+    assert.doesNotMatch(await L('#app').innerText(), /\+1\b/);
+    await checkDismiss('#anchor', 'date');
     await click('shift:0');
     await L('#sname').fill('Склад <A>');
-    await L('#start').fill('06:20');
-    await L('#end').fill('15:05');
+    await acceptTime('#start', '06:20');
+    await acceptTime('#end', '15:05');
     assert.equal(await L('[data-preset][aria-pressed=true]').count(), 1);
     await L('#hexValue').fill('12ZZ99');
     await submit();
@@ -561,7 +814,7 @@ async function run() {
     assert.equal(await L('.sample').evaluate((el) => el.style.opacity), '0.63');
     await L('#alarmShift').selectOption('1');
     await click('addAlarm:1');
-    await L('[data-time="1:0"]').fill('03:40');
+    await acceptTime('[data-time="1:0"]', '03:40');
     await L('[data-offset="1:0"]').selectOption('1');
     await L('#alarmShift').selectOption('0');
     await L('[data-mins="0:open"]').fill('17');
@@ -700,7 +953,7 @@ async function run() {
     assert.equal(await page.evaluate(() => cfg.autoStart), true, 'discarding draft changed startup');
     assert.deepEqual(errors, []);
     console.log(
-      'Passed: appearance previews, saved colors, startup indicator, two-second spotlight, smooth wheel navigation, reduced motion, today highlight, full color palette, frame color, persistence across themes, repeat switch, repeat settings, Windows sound defaults, fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, startup settings, independent audio previews, task alignment, persistence and responsive layout.',
+      'Passed: picker hit areas, keyboard and icon activation, rolling dials and calendar digits, wheel acceleration, reversal, instant confirmation, tray synchronization, date and time pickers, midnight and leap day, appearance previews, saved colors, startup indicator, two-second spotlight, smooth wheel navigation, reduced motion, today highlight, full color palette, frame color, persistence across themes, repeat switch, repeat settings, Windows sound defaults, fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, startup settings, independent audio previews, task alignment, persistence and responsive layout.',
     );
   } catch (err) {
     console.error(errors, (await L('body').innerText()).slice(-800));

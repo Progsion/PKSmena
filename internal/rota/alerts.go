@@ -59,9 +59,6 @@ func (p *Plan) Due(now time.Time, seen History) []Notice {
 		start, end := s.Interval(date)
 		prefix := d.Date + "/" + s.ID + "/" + s.Start + "/" + s.End + "/"
 		detail := s.Name + "  ·  " + s.Start + " – " + s.End
-		if s.End <= s.Start {
-			detail += " (+1)"
-		}
 		send := func(alarm bool, key, title, body string) {
 			if _, ok := seen[prefix+key]; ok {
 				return

@@ -22,3 +22,18 @@ func TestOpacity(t *testing.T) {
 		}
 	}
 }
+
+func TestTrayAtMonitorEdges(t *testing.T) {
+	area := Rect{-1600, -120, 0, 740}
+	for _, tc := range []struct{ cx, cy, x, y int32 }{
+		{-12, 759, -318, 518},      // bottom taskbar
+		{-1590, -130, -1592, -112}, // top taskbar
+		{-800, 13, -955, 21},       // near upper edge
+		{-1700, 460, -1592, 238},   // left edge
+	} {
+		x, y := PlaceTray(area, tc.cx, tc.cy, 310, 214, 8)
+		if x != tc.x || y != tc.y {
+			t.Errorf("position for %v: got %d,%d", tc, x, y)
+		}
+	}
+}

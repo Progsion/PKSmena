@@ -34,7 +34,7 @@ function assignments() {
    )
    .join('')}`
      : `<p>Каждую рабочую смену дежурство меняется. Выходные и личный отпуск пропускаются.</p>
- <label class="field">Первое дежурство с даты${inputDate('dutyStart', draft.dutyStart || draft.anchor)}</label>
+ ${dateField('dutyStart', 'Первое дежурство с даты', draft.dutyStart || draft.anchor)}
  <small>Если это выходной, отсчёт начнётся с ближайшей рабочей смены.</small>`
  }
  </section>`;
@@ -139,7 +139,7 @@ function editTask(key) {
     `
  <p>Дежурство «${esc(d.name)}»</p>
  <label class="field">Что нужно сделать<input id="taskText" required maxlength="120" placeholder="Например, пополнить запас салфеток" value="${esc(old?.text)}"></label>
- <label class="field">Время напоминания<input type="time" required id="taskTime" value="${old?.time || shifts[0]?.start || '09:00'}"></label>
+ ${timeField('taskTime', 'Время напоминания', old?.time || shifts[0]?.start || '09:00')}
  <div class="line">Напоминать о задаче ${toggle('id="taskEnabled"', old?.enabled ?? true, 'Напоминать о задаче')}</div>
  <p id="taskHint"></p>`,
     old ? 'Готово' : 'Добавить',
@@ -160,7 +160,7 @@ function editTask(key) {
     const matches = shifts.filter((s) => fitsTask(s, time));
     $('#taskHint').textContent = matches.length
       ? 'Подходит для смен — ' +
-        matches.map((s) => s.name + (time < s.start ? ' (+1 день)' : '')).join(', ') +
+        matches.map((s) => s.name + (time < s.start ? ' (после полуночи)' : '')).join(', ') +
         '.'
       : shifts.length
         ? 'В это время нет подходящей смены. Уведомление не сработает, пока часы не совпадут.'

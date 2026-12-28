@@ -39,3 +39,14 @@ func Place(area Rect, pos string, w, h, pad int32) (int32, int32) {
 func Alpha(percent int) uint8 {
 	return uint8((255*(100-max(0, min(percent, 80))) + 50) / 100)
 }
+
+// PlaceTray keeps the menu on the pointer's monitor even if its origin is
+// negative. Prefer the space above a bottom taskbar, or below a top one.
+func PlaceTray(area Rect, cursorX, cursorY, w, h, gap int32) (int32, int32) {
+	x := cursorX - w/2
+	y := cursorY - gap - h
+	if y < area.Top+gap {
+		y = cursorY + gap
+	}
+	return max(area.Left+gap, min(x, area.Right-w-gap)), max(area.Top+gap, min(y, area.Bottom-h-gap))
+}

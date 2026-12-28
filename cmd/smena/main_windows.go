@@ -29,7 +29,6 @@ const (
 
 var smoke = len(os.Args) == 2 && os.Args[1] == "--smoke-test"
 var user = windows.NewLazySystemDLL("user32.dll")
-var appendMenu = user.NewProc("AppendMenuW")
 
 func ptr(s string) *uint16 { return windows.StringToUTF16Ptr(s) }
 func message(s string) {
@@ -70,6 +69,8 @@ type host struct {
 	wantOpen, quitting bool
 	trayRetries        int
 	pop                popup
+	panel              trayPanel
+	publishInterval    func()
 }
 
 func main() {
@@ -134,6 +135,9 @@ func main() {
 		if win.IsWindowVisible(h.tray.HWnd) || h.window != 0 {
 			message("Visible calendar at sign-in")
 		}
+		if !h.verifyTrayPanel() {
+			message("Tray panel failed before WebView initialization")
+		}
 		if !h.verifyBackgroundAlarm() {
 			message("Background alarm failed before WebView initialization")
 		}
@@ -179,17 +183,33 @@ func main() {
 		}
 		return h.pop.add(alert{notice: n, cfg: c, path: path, preview: true})
 	}
+	h.publishInterval = func() {
+		w.Dispatch(func() {
+			if h.quitting {
+				return
+			}
+			r := h.sess.Plan.Interval
+			w.Eval(fmt.Sprintf("window.syncInterval?.(%t,%d)", r.Enabled, r.StartedAt))
+		})
+	}
 	passed := false
 	if err = w.Bind("smenaCall", func(method, body string) string {
+		if method == "smokeToggle" && smoke {
+			h.clickTestSwitch()
+			return "ok"
+		}
 		if method == "smoke" && smoke {
 			c := h.sess.Plan.Config
 			c.Sound = "mute"
 			c.Transparency = 35
-			passed = body == "ok" && h.sess.Test(c, rota.Notice{Title: "Проверка уведомлений", Detail: "Проверка окна."}, nil) == nil && win.IsWindowVisible(h.pop.hwnd) && h.pop.checkOpacity(c.Transparency)
+			passed = body == "ok" && h.sess.Test(c, rota.Notice{Title: "Проверка уведомлений", Detail: "Проверка окна."}, nil) == nil && win.IsWindowVisible(h.pop.hwnd) && h.pop.checkOpacity(c.Transparency) && hasRoundedCorners(h.pop.hwnd)
 			w.Dispatch(func() { win.DestroyWindow(h.window) })
 			return "ok"
 		}
 		result := h.sess.Handle(method, body)
+		if method == "save" || method == "appearance" || method == "theme" {
+			h.panel.refresh()
+		}
 		if method == "theme" || method == "appearance" {
 			captionTheme(h.window, h.sess.Plan.Theme)
 			for i := range h.pop.queue {
@@ -214,7 +234,20 @@ func main() {
 		bootstrap = "document.documentElement.dataset.theme='dark';" + bootstrap
 	}
 	if smoke {
-		bootstrap += `.then(()=>window.smenaCall("smoke",document.querySelectorAll(".cell").length>=28 && document.querySelector(".today") && document.querySelector("#countdown") && document.documentElement.scrollHeight<=innerHeight+1 ? "ok" : "failed"))`
+		bootstrap += `.then(async () => {
+ const toggle = document.querySelector("#quickInterval");
+ let ok = document.querySelectorAll(".cell").length >= 28 && document.querySelector(".today") &&
+   document.querySelector("#countdown") && document.documentElement.scrollHeight <= innerHeight+1 &&
+   toggle && !toggle.checked;
+ for (const enabled of [true,false]){
+   await window.smenaCall("smokeToggle","");
+   for(let i=0; toggle && toggle.checked!==enabled && i<100; i++){
+     await new Promise(resolve=>setTimeout(resolve,30));
+   }
+   ok = ok && toggle.checked===enabled;
+ }
+ await window.smenaCall("smoke",ok?"ok":"failed");
+})`
 	}
 	w.SetHtml(page.HTML(bootstrap))
 	w.Run()
@@ -242,6 +275,7 @@ func (h *host) checkAt(now time.Time) {
 }
 
 func (h *host) show() {
+	h.panel.hide()
 	if h.window == 0 {
 		h.wantOpen = true
 		return
@@ -253,29 +287,6 @@ func (h *host) show() {
 	}
 	win.SetForegroundWindow(h.window)
 }
-func (h *host) menu() {
-	menu := win.CreatePopupMenu()
-	if menu == 0 {
-		h.show()
-		return
-	}
-	defer win.DestroyMenu(menu)
-	for i, label := range []string{"Открыть календарь", "Выход"} {
-		appendMenu.Call(uintptr(menu), 0, uintptr(i+1), uintptr(unsafe.Pointer(ptr(label))))
-	}
-	var pt win.POINT
-	win.GetCursorPos(&pt)
-	win.SetForegroundWindow(h.tray.HWnd)
-	id := win.TrackPopupMenu(menu, win.TPM_RETURNCMD|win.TPM_RIGHTBUTTON, pt.X, pt.Y, 0, h.tray.HWnd, nil)
-	win.PostMessage(h.tray.HWnd, 0, 0, 0)
-	switch id {
-	case 1:
-		h.show()
-	case 2:
-		h.exit()
-	}
-}
-
 func (h *host) proc(hwnd win.HWND, msg uint32, wp, lp uintptr) uintptr {
 	if msg == win.WM_CLOSE && h.inTray {
 		win.ShowWindow(hwnd, win.SW_HIDE)

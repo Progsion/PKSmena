@@ -46,6 +46,9 @@ func (h *host) stopBackground() {
 		if h.pop.hwnd != 0 {
 			h.pop.cleanup()
 		}
+		if h.panel.hwnd != 0 {
+			win.DestroyWindow(h.panel.hwnd)
+		}
 		win.DestroyWindow(h.tray.HWnd)
 	}
 }
@@ -63,6 +66,7 @@ func (h *host) waitForOpen() bool {
 	return !h.quitting
 }
 func (h *host) exit() {
+	h.panel.hide()
 	h.quitting = true
 	if h.window != 0 {
 		win.DestroyWindow(h.window)
@@ -84,6 +88,7 @@ func (h *host) backgroundProc(hwnd win.HWND, msg uint32, wp, lp uintptr) uintptr
 			return 0
 		}
 	case win.WM_DISPLAYCHANGE:
+		h.panel.hide()
 		if len(h.pop.queue) > 0 {
 			_ = h.pop.present(false)
 		}

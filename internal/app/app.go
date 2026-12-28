@@ -157,3 +157,16 @@ func (s *Session) Handle(method, body string) string {
 	b, _ := json.Marshal(result)
 	return string(b)
 }
+
+// SetIntervalEnabled is also available before the calendar WebView exists.
+// Leave unrelated settings and any unsaved form edits alone.
+func (s *Session) SetIntervalEnabled(enabled bool, now time.Time) error {
+	c := s.Plan.Config
+	c.Interval.Enabled = enabled
+	c.Interval.Apply(s.Plan.Interval, now)
+	if err := s.Save(c, AudioFiles{}); err != nil {
+		return err
+	}
+	s.Plan.Interval = c.Interval
+	return nil
+}

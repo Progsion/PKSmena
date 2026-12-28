@@ -1,0 +1,332 @@
+.picker-field {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  color: var(--ink);
+}
+.picker-field:has(#anchor) {
+  max-width: 240px;
+}
+.picker-field input:is([type='time'], [type='date']) {
+  cursor: pointer;
+  caret-color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.picker-field input::-webkit-datetime-edit {
+  opacity: 0;
+}
+.picker-field input::-webkit-calendar-picker-indicator {
+  display: none;
+  pointer-events: none;
+}
+.picker-field input:is(:hover, [aria-expanded='true']) {
+  border-color: var(--accent);
+}
+.picker-display {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 12px;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.picker-display svg {
+  color: var(--accent);
+  flex: none;
+}
+.picker-field input:disabled + .picker-display {
+  opacity: 0.55;
+}
+dialog.value-picker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 13px 15px 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow:
+    0 16px 48px #10142d30,
+    0 3px 12px #12163214;
+  width: min(298px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 14px;
+  user-select: none;
+}
+:root dialog.value-picker::backdrop {
+  background: rgba(13, 17, 40, 0.12);
+  backdrop-filter: none;
+}
+[data-theme='dark'] dialog.value-picker {
+  box-shadow:
+    0 18px 56px #05061188,
+    0 2px 6px #05061133;
+}
+:root[data-theme='dark'] dialog.value-picker::backdrop {
+  background: #0709103b;
+}
+.value-picker .picker-head,
+.picker-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.value-picker .picker-head strong,
+.picker-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.value-picker .picker-head strong svg {
+  color: var(--accent);
+}
+.value-picker .ib {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  border-radius: 10px;
+}
+.value-picker button:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+.value-picker :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.value-picker .picker-foot {
+  border-top: 1px solid var(--line);
+  margin-top: 11px;
+  padding-top: 10px;
+}
+.picker-link,
+.picker-title {
+  border-radius: 10px;
+  padding: 8px 11px;
+}
+.picker-link {
+  color: var(--accent);
+  font-weight: 600;
+}
+.picker-link[data-dismiss] {
+  color: var(--secondary);
+}
+.picker-title svg {
+  color: var(--muted);
+}
+.picker-link:hover,
+.picker-title:hover {
+  background: var(--hover);
+}
+.value-picker .btn.primary {
+  min-height: 36px;
+  font-size: 14px;
+  padding: 8px 15px;
+  gap: 6px;
+  border-radius: 11px;
+}
+dialog.time-picker {
+  width: min(270px, calc(100vw - 16px));
+}
+.dial-labels,
+.dials {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  text-align: center;
+  padding: 0 11px;
+}
+.dial-labels {
+  margin: 12px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.dials {
+  --unit: 37px;
+}
+.dials::before,
+.dials b {
+  content: '';
+  position: absolute;
+  inset: calc(2 * var(--unit)) 0;
+  background: var(--soft);
+  border-radius: 12px;
+  pointer-events: none;
+}
+.dials b {
+  display: grid;
+  place-items: center;
+  color: var(--current);
+  background: transparent;
+  font-size: 21px;
+}
+.dial {
+  cursor: pointer;
+  position: relative;
+  height: calc(5 * var(--unit));
+  overflow: hidden;
+  border-radius: 10px;
+  touch-action: none;
+  mask-image: linear-gradient(transparent, black 17%, black 83%, transparent);
+}
+.dial-track {
+  position: absolute;
+  inset: calc(2 * var(--unit)) 0;
+  pointer-events: none;
+}
+.dial-track span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+  font-weight: 650;
+  pointer-events: auto;
+  backface-visibility: hidden;
+  color: var(--secondary);
+  color: color-mix(in srgb, var(--current) var(--focus), var(--secondary));
+}
+.dial-track span:hover:not([data-step='0']) {
+  color: var(--accent);
+}
+/* Each date stays in its cell. These two faces bound the current fractional
+   page and move as a single drum, even when another event arrives mid-roll. */
+.mini-digit {
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  width: 100%;
+}
+.picker-title .mini-digit {
+  width: 9.25em;
+  height: 1.5em;
+}
+.rolling-date .mini-digit > span {
+  visibility: hidden;
+}
+.rolling-date .mini-digit::before,
+.rolling-date .mini-digit::after {
+  inset: 0;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  content: attr(data-earlier);
+  transform: var(--earlier-transform);
+  opacity: var(--earlier-opacity);
+}
+.rolling-date .mini-digit::after {
+  content: attr(data-later);
+  transform: var(--later-transform);
+  opacity: var(--later-opacity);
+}
+.rolling-far .mini-sheet button {
+  pointer-events: none;
+}
+.mini-viewport {
+  overflow: hidden;
+  margin-top: 6px;
+}
+.mini-week,
+.mini-grid,
+.mini-choices {
+  display: grid;
+  text-align: center;
+  align-items: stretch;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.mini-week {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  align-items: center;
+  height: 28px;
+}
+.mini-grid {
+  grid-auto-rows: 34px;
+}
+.mini-choices {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: 242px;
+  gap: 6px;
+}
+.mini-sheet button {
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 500;
+  position: relative;
+}
+.mini-sheet button.adjacent {
+  color: var(--muted);
+  opacity: 0.66;
+}
+.mini-sheet button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--accent);
+  opacity: 1;
+}
+.mini-sheet button[aria-current='date'] {
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--soft);
+}
+.mini-sheet button[aria-current='date']::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 100%;
+  background: currentColor;
+}
+.value-picker .mini-sheet button[aria-pressed='true']:enabled {
+  color: var(--on-fill, white);
+  background: var(--brand-fill, #584bd9);
+  opacity: 1;
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 15%, transparent);
+}
+.mini-sheet button[aria-pressed='true']:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+  outline-width: 1px;
+}
+@media (max-width: 980px), (max-height: 635px) {
+  .picker-display {
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+  .picker-display svg {
+    width: 15px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.value-picker[open] {
+    animation: open-picker 0.17s ease-out;
+  }
+  @keyframes open-picker {
+    from {
+      opacity: 0;
+      transform: translateY(3px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

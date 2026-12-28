@@ -44,8 +44,6 @@ const action = (a, label, i = '', cl = 'btn', attrs = '') =>
   `<button type="button" class="${cl}" data-a="${a}" ${attrs}>${i ? icon(i) : ''}${label}</button>`;
 const ib = (a, label, i, cl = '') =>
   action(a, '', i, 'ib ' + cl, `aria-label="${esc(label)}" title="${esc(label)}"`);
-const inputDate = (id, d) =>
-  `<input type="date" id="${id}" value="${esc(d)}" min="1900-01-01" max="2199-12-31" required>`;
 const toggle = (attrs, on, label) =>
   `<label class="switch"><input type="checkbox" ${attrs} aria-label="${esc(label)}" ${on ? 'checked' : ''}><span></span></label>`;
 let cfg,
@@ -143,6 +141,7 @@ function render() {
         ...app.querySelectorAll('.editor > *, .order, .task-items, .duty-list, .personal-list, .alarm-items'),
       ].map((e) => e.scrollTop);
   app.innerHTML = { calendar, cycle: schedule, duty: dutiesPage, bell: notifications, beach: leaves }[tab]();
+  decorateFields(app);
   if ($('#calendarBody')) $('#calendarBody').dataset.month = month;
   if (entering && !matchMedia('(prefers-reduced-motion: reduce)').matches)
     app.animate(
@@ -203,6 +202,7 @@ function showDialog(title, body, ok = '', onSubmit = null, danger = false) {
   modal.innerHTML = `<form id="form"><div class="line"><h2>${esc(title)}</h2>${ib('cancel', 'Закрыть', 'x')}</div>
  ${body}<div class="error" id="dialogError" role="alert"></div>
  ${ok ? `<div class="row end">${action('cancel', 'Отмена')}<button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${ok}</button></div>` : ''}</form>`;
+  decorateFields(modal);
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
   $('#form').onsubmit = guard(async (e) => {
@@ -273,14 +273,14 @@ function schedule() {
  <div class="shift-list">${shifts
    .map(
      (s, i) => `<div class="line item">
- <span class="tile ${shade(s.color)}">${icon(symbol(s), 23)}</span><div class="grow"><h3>${esc(s.name)}</h3><p>${range(s)}${isNight(s) ? ' (+1)' : ''} · ${hours(duration(s))}</p></div>
+ <span class="tile ${shade(s.color)}">${icon(symbol(s), 23)}</span><div class="grow"><h3>${esc(s.name)}</h3><p>${range(s)} · ${hours(duration(s))}</p></div>
  ${ib('shift:' + i, 'Изменить смену', 'edit')}${ib('removeShift:' + i, 'Удалить смену', 'trash', 'delete')}</div>`,
    )
    .join('')}</div>
  <div class="hint">${icon('info')} Если конец совпадает с началом, смена длится 24 часа. Более раннее время окончания означает переход через полночь.</div>
  </section>
  <section class="panel block"><h2>Повторяющийся цикл</h2>
- <label class="field">Первый день цикла${inputDate('anchor', draft.anchor)}</label>
+ ${dateField('anchor', 'Первый день цикла', draft.anchor)}
  <div class="field">Шаблоны<div class="row wrap">${['2/2', '5/2', '1/3', '3/3', 'День → ночь → 2 выходных'].map((s, i) => action('preset:' + i, s, '', 'btn compact')).join('')}${action('build', 'Свой график', 'cycle', 'btn compact custom')}</div></div>
  <div class="line"><h3>Порядок дней · ${days(draft.cycle.length)}</h3>${action('empty', 'Очистить', '', 'link subtle')}</div>
  <div class="order">${
@@ -314,8 +314,7 @@ function editShift(key) {
   showDialog(
     isNew ? 'Новая смена' : 'Изменить смену',
     `<label class="field">Название<input id="sname" maxlength="40" required value="${esc(s.name)}" placeholder="Например, Смена 3"></label>
- <div class="two"><label class="field">Начало<input type="time" required id="start" value="${s.start}"></label>
- <label class="field">Конец<input type="time" required id="end" value="${s.end}"></label></div>
+ <div class="two">${timeField('start', 'Начало', s.start)}${timeField('end', 'Конец', s.end)}</div>
  <p id="duration"></p>${paletteMarkup()}`,
     isNew ? 'Добавить' : 'Готово',
     () => {
@@ -484,7 +483,7 @@ function editLeave(index, date) {
    l.name ? 'other' : 'me',
  )}</select></label>
  <label class="field" id="colleague">Имя коллеги<input id="person" maxlength="60" placeholder="Например, Ирина" value="${esc(l.name)}"></label>
- <div class="two"><label class="field">С ${inputDate('from', l.from)}</label><label class="field">По ${inputDate('to', l.to)}</label></div>
+ <div class="two">${dateField('from', 'С', l.from)}${dateField('to', 'По', l.to)}</div>
  <p id="leaveHint"></p>`,
     existing ? 'Сохранить' : 'Добавить',
     async () => {
@@ -516,16 +515,17 @@ function editLeave(index, date) {
   $('#who').onchange = update;
   update();
   $('#from').onchange = () => {
-    if ($('#from').value > $('#to').value) $('#to').value = $('#from').value;
+    if ($('#from').value > $('#to').value) setFieldValue($('#to'), $('#from').value);
   };
 }
 function help() {
   showDialog(
-    'Смена · версия 0.7.0',
+    'Смена · версия 0.8.2',
     `<p>В «Графике смен» укажите названия, часы и первый день цикла. В редакторе смены выберите её цвет. Значок палитры рядом с переключателем темы открывает цвета приложения, выходных, отпуска и рамки сегодняшнего дня.</p>
  <p>В «Дежурствах» добавьте свои обязанности, выберите порядок и задайте текст и время задач. Тему можно переключить значком солнца или луны.</p>
  <p>Кнопка «Будильник» работает и в выходной. Галочка у задачи отменяет сигнал только для одной смены. Повторное нажатие снимает отметку.</p>
- <p>Листайте месяцы колёсиком. Кнопка «Сегодня» вернёт к текущей дате и выделит её на две секунды. Справа над ним включите повтор. Нажмите на интервал, чтобы изменить текст и время напоминания.</p>
+ <p>Для выбора времени или даты нажмите внутри рамки поля, в том числе на значок справа. Прокручивайте часы и минуты отдельно. Быстро вращайте колёсико для ускорения. После паузы один щелчок меняет значение на единицу. В мини-календаре нажмите на месяц для быстрого выбора месяца и года.</p>
+ <p>Листайте месяцы колёсиком. Кнопка «Сегодня» вернёт к текущей дате и выделит её на две секунды. Включить повтор можно над календарём или правой кнопкой мыши на значке «Смены» в трее. Нажмите на интервал, чтобы изменить текст и время напоминания.</p>
  <p>Индикаторы вверху показывают состояние уведомлений и автозапуска. Нажмите на них, чтобы открыть настройки. На вкладке «Звуки» выберите звук и громкость для каждой группы. Нажмите «Сохранить».</p>
  <p>${window.browserPreview ? 'Это демо. Уведомления видны внутри страницы. Браузер может приостанавливать их в фоне. Данные хранятся отдельно от Windows-приложения.' : 'Закрытие окна сворачивает приложение в область уведомлений. Для полного выхода нажмите правой кнопкой на значок «Смена» и выберите «Выход». Если автозапуск выключен, после перезагрузки откройте программу вручную.'}</p>
  <p>Календарь использует местное время. При выключенном компьютере и в режиме сна сигналы не звучат.</p>${action('cancel', 'Понятно', '', 'btn primary wide')}`,
@@ -813,6 +813,13 @@ app.addEventListener(
     render();
   }),
 );
+// Only the two interval fields changed by the tray should replace local edits.
+window.syncInterval = (enabled, startedAt) => {
+  if (!cfg) return;
+  for (const c of [cfg, draft]) Object.assign(c.interval, { enabled, startedAt });
+  for (const el of document.querySelectorAll('#quickInterval, #intervalEnabled')) el.checked = enabled;
+  renderHeader();
+};
 window.startApp = guard(async () => {
   cfg = await call('load');
   draft = structuredClone(cfg);

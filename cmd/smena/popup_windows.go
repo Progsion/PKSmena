@@ -5,7 +5,6 @@ package main
 import (
 	"errors"
 	"slices"
-	"strconv"
 	"unsafe"
 
 	"github.com/lxn/win"
@@ -61,7 +60,7 @@ func (p *popup) init(icon win.HICON) error {
 	if win.RegisterClassEx(&wc) == 0 {
 		return errors.New("Не удалось зарегистрировать окно напоминаний.")
 	}
-	p.hwnd = win.CreateWindowEx(win.WS_EX_TOOLWINDOW|win.WS_EX_TOPMOST|win.WS_EX_NOACTIVATE|win.WS_EX_LAYERED, class, ptr("Смена · уведомление"), win.WS_POPUP|win.WS_BORDER, 0, 0, px(400), px(146), 0, 0, wc.HInstance, nil)
+	p.hwnd = win.CreateWindowEx(win.WS_EX_TOOLWINDOW|win.WS_EX_TOPMOST|win.WS_EX_NOACTIVATE|win.WS_EX_LAYERED, class, ptr("Смена · уведомление"), win.WS_POPUP, 0, 0, px(400), px(146), 0, 0, wc.HInstance, nil)
 	if p.hwnd == 0 {
 		return errors.New("Не удалось создать окно напоминаний.")
 	}
@@ -114,6 +113,7 @@ func (p *popup) present(withSound bool) error {
 	x, y := display.Place(work, a.cfg.Position, w, h, pad)
 	// LWA_ALPHA applies to the whole window, including text and the icon.
 	setOpacity.Call(uintptr(p.hwnd), 0, uintptr(display.Alpha(a.cfg.Transparency)), 2)
+	roundWindow(p.hwnd, w, h)
 	win.SetWindowPos(p.hwnd, win.HWND_TOPMOST, x, y, w, h, win.SWP_SHOWWINDOW|win.SWP_NOACTIVATE)
 	win.InvalidateRect(p.hwnd, nil, false)
 	if a.cfg.Timeout > 0 {
@@ -172,8 +172,11 @@ func fill(dc win.HDC, r win.RECT, color win.COLORREF) {
 // Use the same width, font and wrapping flags when measuring and painting.
 // Task descriptions can span several lines, and the window grows to fit.
 func textLine(dc win.HDC, s string, x, y, size, weight int32, color win.COLORREF, measure bool) int32 {
+	return drawTextFace(dc, s, x, y, size, weight, color, measure, "Segoe UI")
+}
+func drawTextFace(dc win.HDC, s string, x, y, size, weight int32, color win.COLORREF, measure bool, face string) int32 {
 	lf := win.LOGFONT{LfHeight: -px(size), LfWeight: weight, LfQuality: 5}
-	copy(lf.LfFaceName[:], windows.StringToUTF16("Segoe UI"))
+	copy(lf.LfFaceName[:], windows.StringToUTF16(face))
 	f := win.CreateFontIndirect(&lf)
 	old := win.SelectObject(dc, win.HGDIOBJ(f))
 	win.SetTextColor(dc, color)
@@ -201,34 +204,16 @@ func (p *popup) paint(dc win.HDC) {
 	dark := a.cfg.Theme == "dark"
 	var r win.RECT
 	win.GetClientRect(p.hwnd, &r)
-	bg, accent, muted := win.RGB(255, 255, 255), win.RGB(86, 76, 229), win.RGB(99, 109, 134)
-	if dark {
-		bg = win.RGB(25, 29, 45)
-		accent = win.RGB(171, 165, 255)
-		muted = win.RGB(171, 180, 207)
-	}
-	stripe := accent
-	if value := a.cfg.AccentColor; len(value) == 7 {
-		if code, err := strconv.ParseUint(value[1:], 16, 24); err == nil {
-			stripe = win.RGB(byte(code>>16), byte(code>>8), byte(code))
-			// A neutral title remains readable even with a white or black stripe.
-			accent = win.RGB(28, 35, 58)
-			if dark {
-				accent = win.RGB(240, 242, 255)
-			}
-		}
-	}
-	fill(dc, r, bg)
-	r.Right = px(5)
-	fill(dc, r, stripe)
-	win.SetBkMode(dc, win.TRANSPARENT)
+	c := panelPalette(dark, a.cfg.AccentColor)
+	paintSurface(dc, r, c)
+	roundedFill(dc, px(7), px(20), px(4), r.Bottom-px(40), px(4), c.accent)
 	win.DrawIconEx(dc, px(21), px(14), p.icon, px(26), px(26), 0, 0, win.DI_NORMAL)
-	textLine(dc, "Смена", 56, px(16), 15, 600, accent, false)
-	textLine(dc, "×", 369, px(10), 23, 400, muted, false)
+	textLine(dc, "Смена", 56, px(16), 15, 600, c.heading, false)
+	textLine(dc, "×", 369, px(10), 23, 400, c.muted, false)
 	y := noticeText(dc, a.notice, false, dark)
 	hint := "Нажмите, чтобы закрыть"
 	if len(p.queue) > 1 {
 		hint = "Нажмите для следующего напоминания"
 	}
-	textLine(dc, hint, 21, y+px(14), 14, 400, muted, false)
+	textLine(dc, hint, 21, y+px(14), 14, 400, c.muted, false)
 }

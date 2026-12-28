@@ -14,7 +14,7 @@ function dayCell(d) {
   const hint = [
     fullDate(d.date),
     name,
-    s ? range(s) + (isNight(s) ? ' (+1)' : '') : '',
+    s ? range(s) : '',
     dutyFor(d)?.name,
     load ? 'Повышенная нагрузка. В отпуске — ' + d.absent.join(', ') : '',
     ...d.personal.map(({ index: j }) => cfg.personal[j].time + ' ' + cfg.personal[j].text),
@@ -84,11 +84,12 @@ function monthStats() {
 }
 function checkRow(d, t, index, short = false) {
   const title = t.done ? 'Отменить выполнение' : 'Выполнено';
-  const label = title + ' · ' + t.text;
+  const when = t.offset === 1 ? ' · на следующий день' : t.offset === -1 ? ' · накануне' : '';
+  const label = title + ' · ' + t.text + when;
   return `<button type="button" class="check-row ${t.done ? 'done' : ''} ${short ? 'small-check' : ''}" data-a="complete:${d.date}:${index}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${t.done}">
  <span class="check-box">${icon('check', 14)}</span>
  <span class="check-text">${esc(t.text)}${!t.enabled ? '<small>Напоминание выключено</small>' : ''}</span>
- <b>${t.time}${t.offset === 1 ? ' +1' : t.offset === -1 ? ' −1' : ''}</b></button>`;
+ <b>${t.time}</b></button>`;
 }
 function shiftChecks(d) {
   const duty = dutyFor(d);
@@ -96,8 +97,7 @@ function shiftChecks(d) {
   return `<section class="day-duty"><div class="line"><h3>${icon('duty')}${esc(duty?.name || 'Задачи смены')}</h3>
  ${duty ? ib('openDuty:' + duty.id, 'Настроить дежурство', 'edit') : ''}</div>
  ${d.checks.map((t, i) => checkRow(d, t, i)).join('') || '<p>На эту смену задач нет.</p>'}
- ${d.checks.length ? '<p>Отметьте выполненное, чтобы отменить сигнал только на эту смену. Повторное нажатие вернёт напоминание.</p>' : ''}
- ${d.checks.some((t) => t.offset) ? '<small>+1 — следующий день, −1 — накануне.</small>' : ''}</section>`;
+ ${d.checks.length ? '<p>Отметьте выполненное, чтобы отменить сигнал только на эту смену. Повторное нажатие вернёт напоминание.</p>' : ''}</section>`;
 }
 function dayAlarms(d) {
   if (!d.personal.length) return '';
