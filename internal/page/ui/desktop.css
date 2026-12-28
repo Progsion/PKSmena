@@ -84,8 +84,7 @@ main .editorhead {
 }
 .heading .steps,
 .heading .btn,
-.commands .btn,
-.commands .ib {
+.commands .btn {
   border-radius: 12px;
 }
 .heading .btn {
@@ -93,17 +92,6 @@ main .editorhead {
 }
 .heading {
   gap: 12px;
-}
-.commands .ib {
-  width: 41px;
-  height: 41px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--secondary);
-}
-.commands .ib:hover {
-  background: var(--hover);
-  color: var(--accent);
 }
 .commands {
   width: auto;
@@ -191,9 +179,6 @@ main .editorhead {
 .grid .days .cell.outside {
   background: color-mix(in srgb, var(--raised) 50%, var(--surface));
   box-shadow: none;
-}
-.grid .days .cell.today {
-  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .grid .days .today:after {
   display: none;
@@ -1359,7 +1344,6 @@ dialog .stats {
     height: 34px;
   }
   .pagehead .btn,
-  .commands .ib,
   .heading .steps .ib {
     min-height: 34px;
     height: 34px;
@@ -1468,7 +1452,6 @@ dialog .stats {
     font-size: 12px;
     padding-inline: 9px;
   }
-  .commands .ib,
   .commands .btn {
     display: none;
   }
@@ -1580,20 +1563,6 @@ dialog .stats {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .slide-next .cell,
-  .slide-prev .cell {
-    animation: month-in 0.21s cubic-bezier(0.17, 0.8, 0.27, 1) backwards;
-    animation-delay: calc(var(--column) * 12ms);
-  }
-  .slide-next {
-    --slide: 14px;
-  }
-  .slide-prev {
-    --slide: -14px;
-  }
-  .slide-prev .cell {
-    animation-delay: calc((6 - var(--column)) * 12ms);
-  }
   dialog[open] {
     animation: dialog-in 0.17s ease-out;
   }
@@ -1614,16 +1583,6 @@ dialog .stats {
   }
   .switch span:after {
     transition: transform 0.19s cubic-bezier(0.25, 0.95, 0.45, 1.25);
-  }
-}
-@keyframes month-in {
-  from {
-    opacity: 0.42;
-    transform: translateX(var(--slide));
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
   }
 }
 @keyframes dialog-in {
@@ -2031,7 +1990,6 @@ dialog .stats {
   flex: none;
 }
 @media (max-width: 1050px) {
-  .commands .schedule-link,
   .setting-tabs .segment svg {
     display: none;
   }
@@ -2047,7 +2005,7 @@ dialog .stats {
     padding-inline: 3px;
   }
 }
-@media (max-width: 940px) {
+@media (max-width: 740px) {
   .commands .btn {
     font-size: 0;
     gap: 0;

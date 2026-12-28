@@ -510,7 +510,6 @@ main.shell {
 .slot .icon,
 .stat svg,
 .legend .vac svg,
-.swatches,
 .row.vac svg,
 .row.amber svg {
   color: var(--ic);
@@ -861,7 +860,6 @@ select:focus {
   flex: none;
 }
 .switch input,
-.swatches input,
 .file input {
   position: absolute;
   opacity: 0;
@@ -895,7 +893,6 @@ select:focus {
   transform: translateX(17px);
 }
 .switch input:focus-visible + span,
-.swatches input:focus-visible + span,
 .file:focus-within {
   outline: 2px solid #6755d4;
   outline-offset: 3px;
@@ -1028,23 +1025,6 @@ form > .end {
 }
 form > .line {
   margin-bottom: 18px;
-}
-.swatches label {
-  cursor: pointer;
-}
-.swatches span {
-  background: var(--bar);
-  width: 35px;
-  height: 35px;
-  display: grid;
-  place-items: center;
-  color: transparent;
-  border-radius: 50%;
-}
-.swatches input:checked + span {
-  outline: 2px solid var(--ic);
-  outline-offset: 2px;
-  color: white;
 }
 .year {
   background: var(--bg);

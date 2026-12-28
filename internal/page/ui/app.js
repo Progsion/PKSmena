@@ -59,7 +59,8 @@ let cfg,
   toastTimer,
   dialogAction,
   yearPicker;
-let lastMinute = '',
+const minuteKey = (now) => iso(now) + ' ' + now.getHours() + ':' + now.getMinutes();
+let lastMinute = minuteKey(new Date()),
   tickID = 0;
 const shift = (id, c = cfg) => c.shifts.find((s) => s.id === id);
 const changed = () => !!audio || !!alarmAudio || JSON.stringify(cfg) !== JSON.stringify(draft);
@@ -111,6 +112,8 @@ async function refresh() {
   const data = await call('month', month);
   if (id !== tickID) return;
   const previousMonth = $('#calendarBody')?.dataset.month;
+  const sameDay =
+    view?.today === data.today && view?.activeEnd === data.activeEnd && view?.nextStart === data.nextStart;
   view = data;
   if (tab === 'calendar') {
     // Preserve navigation buttons and their keyboard focus on month changes.
@@ -118,16 +121,19 @@ async function refresh() {
       $('#monthLabel').textContent = monthText();
       const body = $('#calendarBody');
       body.dataset.month = month;
-      body.innerHTML = calendarBody();
-      if (previousMonth && previousMonth !== month) {
-        body.querySelector('.days').classList.add(previousMonth < month ? 'slide-next' : 'slide-prev');
+      if (previousMonth && previousMonth !== month && sameDay) {
+        body.querySelector('.totals').outerHTML = monthStats();
+        await slideMonth(previousMonth < month ? 1 : -1);
+      } else {
+        body.innerHTML = calendarBody();
+        renderHeader();
       }
-      renderHeader();
     } else render();
   }
 }
 function render() {
   renderHeader();
+  updateTints(tab === 'calendar' ? cfg : draft);
   const entering = app.dataset.tab !== tab;
   app.dataset.tab = tab;
   const scrolls = entering
@@ -153,6 +159,7 @@ function render() {
       });
 }
 function goTab(name) {
+  pendingWheel = 0;
   tab = name;
   if (tab === 'bell') guard(updateMonitors)();
   audio = alarmAudio = '';
@@ -239,13 +246,13 @@ function stats(label) {
  <div><strong>${(total / 60).toLocaleString('ru-RU', { maximumFractionDigits: 2 })}</strong><span>Часы</span></div></div>
  <div class="bar" title="По дням месяца">${counts
    .filter((c) => c.count)
-   .map((c) => `<i class="${c.color}" style="flex:${c.count}"></i>`)
+   .map((c) => `<i class="${shade(c.color)}" style="flex:${c.count}"></i>`)
    .join('')}</div>
  ${counts
    .filter((c) => c.count)
    .map(
      (c) =>
-       `<div class="line stat"><div class="row ${c.color}">${icon(c.icon, 17)}<span class="truncate">${esc(c.name)}</span></div><b>${c.count}</b></div>`,
+       `<div class="line stat"><div class="row ${shade(c.color)}">${icon(c.icon, 17)}<span class="truncate">${esc(c.name)}</span></div><b>${c.count}</b></div>`,
    )
    .join('')}</section>`;
 }
@@ -265,10 +272,13 @@ function schedule() {
  <div class="shift-list">${shifts
    .map(
      (s, i) => `<div class="line item">
- <span class="tile ${s.color}">${icon(symbol(s), 23)}</span><div class="grow"><h3>${esc(s.name)}</h3><p>${range(s)}${isNight(s) ? ' (+1)' : ''} · ${hours(duration(s))}</p></div>
+ <span class="tile ${shade(s.color)}">${icon(symbol(s), 23)}</span><div class="grow"><h3>${esc(s.name)}</h3><p>${range(s)}${isNight(s) ? ' (+1)' : ''} · ${hours(duration(s))}</p></div>
  ${ib('shift:' + i, 'Изменить смену', 'edit')}${ib('removeShift:' + i, 'Удалить смену', 'trash', 'delete')}</div>`,
    )
    .join('')}</div>
+ <button class="frame-setting" data-a="frame" type="button" aria-label="Цвет рамки сегодняшнего дня">
+ <span class="frame-icon" style="${frameVars(draft.todayColor)}">${Number(view.today.slice(-2))}</span>
+ <span>Рамка сегодняшнего дня</span><small>${draft.todayColor || 'По теме'}</small>${icon('arrow', 17)}</button>
  <div class="hint">${icon('info')} Если конец совпадает с началом, смена длится 24 часа. Более раннее время окончания означает переход через полночь.</div>
  </section>
  <section class="panel block"><h2>Повторяющийся цикл</h2>
@@ -279,11 +289,11 @@ function schedule() {
    draft.cycle
      .map((id, i) => {
        const s = shift(id, draft);
-       return `<div class="step ${s ? s.color : 'off'}"><span>${i + 1}</span><select data-step="${i}" aria-label="День ${i + 1}">${options([...shifts.map((s) => [s.id, s.name]), ['', 'Выходной']], id)}</select>${ib('drop:' + i, 'Убрать день', 'x')}</div>`;
+       return `<div class="step ${s ? shade(s.color) : 'off'}"><span>${i + 1}</span><select data-step="${i}" aria-label="День ${i + 1}">${options([...shifts.map((s) => [s.id, s.name]), ['', 'Выходной']], id)}</select>${ib('drop:' + i, 'Убрать день', 'x')}</div>`;
      })
      .join('') || '<p>Добавьте дни кнопками ниже.</p>'
  }</div>
- <div class="field">Добавить в конец цикла<div class="row wrap">${[...shifts, { id: '', color: 'off', name: 'Выходной' }].map((s) => action('append:' + s.id, esc(s.name), 'plus', 'btn chip ' + s.color)).join('')}</div></div>
+ <div class="field">Добавить в конец цикла<div class="row wrap">${[...shifts, { id: '', color: 'off', name: 'Выходной' }].map((s) => action('append:' + s.id, esc(s.name), 'plus', 'btn chip ' + shade(s.color))).join('')}</div></div>
  <div class="hint">${icon('cycle')} После последнего дня цикл повторяется с первого. Отпуска не сдвигают график.</div>
  </section></div>`
   );
@@ -295,7 +305,7 @@ function editShift(key) {
     ? {
         id: 's' + Date.now(),
         name: '',
-        color: colors[draft.shifts.length % 6],
+        color: colors[draft.shifts.length % colors.length],
         start: '09:00',
         end: '18:00',
         open: 5,
@@ -308,7 +318,7 @@ function editShift(key) {
     `<label class="field">Название<input id="sname" maxlength="40" required value="${esc(s.name)}" placeholder="Например, Смена 3"></label>
  <div class="two"><label class="field">Начало<input type="time" required id="start" value="${s.start}"></label>
  <label class="field">Конец<input type="time" required id="end" value="${s.end}"></label></div>
- <p id="duration"></p><div class="field">Цвет в календаре<div class="row swatches">${colors.map((c, i) => `<label class="${c}" title="${colorNames[i]}"><input name="color" value="${c}" type="radio" aria-label="${colorNames[i]}" ${s.color === c ? 'checked' : ''}><span>${icon('check')}</span></label>`).join('')}</div></div>`,
+ <p id="duration"></p>${paletteMarkup(false)}`,
     isNew ? 'Добавить' : 'Готово',
     () => {
       const name = $('#sname').value.trim();
@@ -318,7 +328,7 @@ function editShift(key) {
         name,
         start: $('#start').value,
         end: $('#end').value,
-        color: $('input[name=color]:checked').value,
+        color: palette.value,
       };
       if (value.close >= duration(value)) {
         value.close = Math.max(0, duration(value) - 1);
@@ -330,14 +340,16 @@ function editShift(key) {
       render();
     },
   );
+  const palette = bindPalette(s.color, false);
   const update = () => {
+    palette.preview();
     const v = { start: $('#start').value, end: $('#end').value };
     $('#duration').textContent =
       v.start && v.end
         ? 'Длительность — ' + hours(duration(v)) + (isNight(v) ? ', до следующего дня' : '')
         : '';
   };
-  $('#start').oninput = $('#end').oninput = update;
+  $('#sname').oninput = $('#start').oninput = $('#end').oninput = update;
   update();
 }
 function buildCycle() {
@@ -511,11 +523,11 @@ function editLeave(index, date) {
 }
 function help() {
   showDialog(
-    'Смена · версия 0.5.0',
-    `<p>В «Графике смен» укажите названия, часы и первый день цикла. Порядок повторяется в обе стороны от этой даты.</p>
+    'Смена · версия 0.6.0',
+    `<p>В «Графике смен» укажите названия, часы и первый день цикла. В редакторе смены выберите её цвет. Под списком смен настройте рамку сегодняшнего дня.</p>
  <p>В «Дежурствах» добавьте свои обязанности, выберите порядок и задайте текст и время задач. Тему можно переключить значком солнца или луны.</p>
  <p>Кнопка «Будильник» работает и в выходной. Галочка у задачи отменяет сигнал только для одной смены. Повторное нажатие снимает отметку.</p>
- <p>Листайте месяцы колёсиком над календарём. Справа над ним включите повтор. Нажмите на интервал, чтобы изменить текст и время напоминания.</p>
+ <p>Листайте месяцы колёсиком. Кнопка «Сегодня» вернёт к текущей дате и подсветит её. Справа над ним включите повтор. Нажмите на интервал, чтобы изменить текст и время напоминания.</p>
  <p>В «Уведомлениях» включите сигналы смен и будильники, настройте автозапуск в трее. На вкладке «Звуки» выберите звук и громкость для каждой группы. Нажмите «Сохранить».</p>
  <p>${window.browserPreview ? 'Это демо. Уведомления видны внутри страницы. Браузер может приостанавливать их в фоне. Данные хранятся отдельно от Windows-приложения.' : 'Закрытие окна сворачивает приложение в область уведомлений. Для полного выхода нажмите правой кнопкой на значок «Смена» и выберите «Выход». Если автозапуск выключен, после перезагрузки откройте программу вручную.'}</p>
  <p>Календарь использует местное время. При выключенном компьютере и в режиме сна сигналы не звучат.</p>${action('cancel', 'Понятно', '', 'btn primary wide')}`,
@@ -543,18 +555,21 @@ async function handle(a) {
     case 'help':
       return help();
     case 'move':
+      pendingWheel = 0;
       return changeMonth(i);
     case 'month':
       return picker(+month.slice(0, 4));
     case 'year':
       return picker(yearPicker + i);
     case 'pick':
+      pendingWheel = 0;
       month = yearPicker + '-' + key;
       modal.close();
       return refresh();
     case 'today':
-      month = iso(new Date()).slice(0, 7);
-      return refresh();
+      return highlightToday();
+    case 'frame':
+      return editFrame();
     case 'agenda':
       agendaPage += i;
       $('.agenda').outerHTML = agenda();
@@ -816,10 +831,17 @@ window.startApp = guard(async () => {
       }
       const timer = $('#countdown');
       if (timer && view.nextStart) timer.textContent = remaining(view.nextStart, ms);
-      const key = iso(now) + ' ' + now.getHours() + ':' + now.getMinutes();
+      const key = minuteKey(now);
       const stop = view.activeEnd || view.nextStart;
       const transition = stop && ms >= stop && boundary !== stop;
-      if (modal.open || busy || (!transition && lastMinute === key)) return;
+      if (
+        modal.open ||
+        busy ||
+        slide ||
+        scrolling ||
+        (!transition && (lastMinute === key || $('.today.locate')))
+      )
+        return;
       if (transition) boundary = stop;
       lastMinute = key;
       if (view.today !== iso(now) && month === view.today.slice(0, 7)) month = iso(now).slice(0, 7);

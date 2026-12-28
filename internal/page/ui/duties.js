@@ -29,7 +29,7 @@ function assignments() {
    .map(
      (
        s,
-     ) => `<label class="mapping"><span class="row ${s.color}">${icon(symbol(s), 16)}<span class="truncate" title="${esc(s.name)}">${esc(s.name)}</span></span>
+     ) => `<label class="mapping"><span class="row ${shade(s.color)}">${icon(symbol(s), 16)}<span class="truncate" title="${esc(s.name)}">${esc(s.name)}</span></span>
  <select aria-label="${esc(s.name)}" data-map="${s.id}">${options([['', 'Без дежурства'], ...draft.duties.map((d) => [d.id, d.name])], draft.dutyMap[s.id] || '')}</select></label>`,
    )
    .join('')}`

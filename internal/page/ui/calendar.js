@@ -2,12 +2,12 @@ let agendaPage = 0;
 function findDay(date) {
   return view.days.find((d) => d.date === date) || view.upcoming.find((d) => d.date === date);
 }
-function dayCell(d, i) {
+function dayCell(d) {
   const s = shift(d.id),
     today = d.date === view.today,
     outside = !d.date.startsWith(month);
   const load = s && d.absent.length,
-    cls = d.vacation ? 'vac' : s ? s.color : 'off';
+    cls = d.vacation ? 'vac' : s ? shade(s.color) : 'off';
   const name = d.vacation ? 'Отпуск' : s ? s.name : 'Выходной';
   const marked = [...d.checks.filter((t) => t.enabled), ...d.personal];
   const allDone = marked.length && marked.every((t) => t.done);
@@ -22,7 +22,7 @@ function dayCell(d, i) {
   ]
     .filter(Boolean)
     .join(' · ');
-  return `<button data-a="day:${d.date}" class="cell ${cls} ${outside ? 'outside' : ''} ${today ? 'today' : ''}" style="--column:${i % 7}" title="${esc(hint)}" aria-label="${esc(hint)}" ${today ? 'aria-current="date"' : ''}>
+  return `<button data-a="day:${d.date}" class="cell ${cls} ${outside ? 'outside' : ''} ${today ? 'today' : ''}" title="${esc(hint)}" aria-label="${esc(hint)}" ${today ? 'aria-current="date"' : ''}>
  <span class="date-row"><span class="number">${Number(d.date.slice(-2))}</span>
  <span class="day-icons">${allDone ? `<span class="checked">${icon('check', 14)}</span>` : ''}${d.personal.length ? icon('alarm', 15) : ''}${load ? `<span class="load">${icon('bolt', 14)}</span>` : ''}${s || d.vacation ? `<span class="day-symbol">${icon(d.vacation ? 'beach' : symbol(s), 17)}</span>` : ''}</span></span>
  <span class="slot ${cls}"><span class="slot-title"><span>${esc(name)}</span></span>
@@ -127,7 +127,7 @@ async function completeOne(date, index, personal = false) {
     }
     const i = view.days.findIndex((day) => day.date === date);
     const el = app.querySelector('[data-a="day:' + date + '"]');
-    if (el && i >= 0) el.outerHTML = dayCell(view.days[i], i);
+    if (el && i >= 0) el.outerHTML = dayCell(view.days[i]);
     if ($('.agenda')) $('.agenda').outerHTML = agenda();
     if (inDialog && modal.open) {
       const list = modal.querySelector(personal ? '.day-alarms' : '.day-duty');
@@ -171,18 +171,20 @@ function calendar() {
  <div class="row heading">${action('month', `<span id="monthLabel">${monthText()}</span>` + icon('down', 19), '', 'month')}
  <div class="row steps">${ib('move:-1', 'Предыдущий месяц', 'prev')}${ib('move:1', 'Следующий месяц', 'next')}</div>
  ${action('today', 'Сегодня')}</div>
- <div class="row commands">${ib('nav:cycle', 'Настроить график', 'tune', 'schedule-link')}${action('leave:new', 'Отпуск', 'beach', 'btn', 'title="Отпуск" aria-label="Отпуск"')}${action('personal:new', 'Будильник', 'plus', 'btn primary', 'title="Будильник" aria-label="Будильник"')}
+ <div class="row commands">${action('personal:new', 'Будильник', 'plus', 'btn primary', 'title="Будильник" aria-label="Будильник"')}
  <div class="interval-quick">
  ${action('openInterval', '<span>Раз в ' + cfg.interval.minutes + ' мин</span>', 'bell', 'interval-link', 'title="Настроить повтор" aria-label="Настроить повтор каждые ' + cfg.interval.minutes + ' мин"')}
  ${toggle('id="quickInterval"', cfg.interval.enabled, 'Регулярное напоминание каждые ' + cfg.interval.minutes + ' мин')}</div></div></div>
  <div id="calendarBody">${calendarBody()}</div>`;
 }
+function monthDays() {
+  return `<div class="days" style="--weeks:${view.days.length / 7}">${view.days.map(dayCell).join('')}</div>`;
+}
 function calendarBody() {
-  const weeks = view.days.length / 7;
   return `<div class="dashboard"><div class="calendar-col">
- <section class="panel grid ${cfg.duties.length ? 'has-duties' : ''}" style="--weeks:${weeks}">
+ <section class="panel grid ${cfg.duties.length ? 'has-duties' : ''}" style="${frameVars(cfg.todayColor)}">
  <div class="week">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((d) => '<span>' + d + '</span>').join('')}</div>
- <div class="days">${view.days.map(dayCell).join('')}</div></section>
+ <div class="month-viewport">${monthDays()}</div></section>
  <div class="legend"><span>${icon('alarm', 15)} Будильник</span><span>${icon('bolt', 14)} Повышенная нагрузка</span><span class="vac">${icon('beach', 16)} Отпуск</span><span>${icon('moon', 15)} Ночная смена</span></div>
  </div><aside>${hero()}${agenda()}${monthStats()}</aside></div>`;
 }
@@ -198,7 +200,7 @@ function showDay(date) {
   showDialog(
     fullDate(date),
     `<p>${cap(fmt(date, { weekday: 'long' }))}</p>
- <div class="detail ${s ? s.color : d.vacation ? 'vac' : 'off'}">${icon(d.vacation ? 'beach' : symbol(s), 25)}
+ <div class="detail ${s ? shade(s.color) : d.vacation ? 'vac' : 'off'}">${icon(d.vacation ? 'beach' : symbol(s), 25)}
  <div><h3>${esc(s ? s.name : d.vacation ? 'Отпуск' : 'Выходной')}</h3>${msg}</div></div>
  ${shiftChecks(d)}
  ${dayAlarms(d)}
@@ -241,7 +243,75 @@ app.addEventListener(
     wheelDistance += e.deltaY;
     if (!notch && Math.abs(wheelDistance) < 40) return;
     wheelMoved = true;
-    guard(changeMonth)(direction);
+    guard(scrollMonth)(direction);
   },
   { passive: false },
 );
+
+// Move the two grids together. The weekday labels and the sidebar stay mounted.
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let slide = null,
+  pendingWheel = 0,
+  scrolling = false;
+async function slideMonth(direction) {
+  const panel = $('.month-viewport');
+  if (slide) slide.finish();
+  panel.querySelector('[inert]')?.remove();
+  if (lessMotion.matches) {
+    panel.innerHTML = monthDays();
+    return;
+  }
+  const old = panel.firstElementChild;
+  old.inert = true;
+  old.setAttribute('aria-hidden', 'true');
+  panel.insertAdjacentHTML('afterbegin', monthDays());
+  const incoming = panel.firstElementChild;
+  const settings = { duration: 320, easing: 'cubic-bezier(.22,.74,.24,1)' };
+  const offset = (step) => 'translateY(calc(' + step * 100 + '% + ' + step * 9 + 'px))';
+  const outgoing = old.animate([{ transform: 'none' }, { transform: offset(-direction) }], settings);
+  const active = incoming.animate([{ transform: offset(direction) }, { transform: 'none' }], settings);
+  slide = active;
+  try {
+    await active.finished;
+  } finally {
+    old.remove();
+    outgoing.cancel();
+    if (slide === active) slide = null;
+  }
+}
+
+// Keep at most one more wheel step in flight during a fast scroll.
+async function scrollMonth(direction) {
+  if (scrolling) {
+    pendingWheel = direction;
+    return;
+  }
+  scrolling = true;
+  try {
+    do {
+      pendingWheel = 0;
+      await changeMonth(direction);
+      direction = pendingWheel;
+    } while (direction && tab === 'calendar' && !modal.open && !busy);
+  } finally {
+    scrolling = false;
+    pendingWheel = 0;
+  }
+}
+let glowTimer;
+async function highlightToday() {
+  pendingWheel = 0;
+  const now = iso(new Date());
+  month = now.slice(0, 7);
+  if ($('#calendarBody').dataset.month !== month || view.today !== now) await refresh();
+  else if (slide) await slide.finished;
+  if (tab !== 'calendar' || month !== now.slice(0, 7)) return;
+  const cell = $('.days:not([inert]) .today');
+  if (!cell) return;
+  // Restart on every click, including when today was already in view.
+  cell.classList.remove('locate');
+  void cell.offsetWidth;
+  cell.classList.add('locate');
+  clearTimeout(glowTimer);
+  glowTimer = setTimeout(() => cell.classList.remove('locate'), 1600);
+}

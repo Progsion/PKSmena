@@ -37,6 +37,7 @@ type Leave struct {
 }
 
 type Config struct {
+	TodayColor   string            `json:"todayColor"` // Empty follows the current theme.
 	Interval     IntervalReminder  `json:"interval"`
 	AutoStart    bool              `json:"autoStart"`
 	Volume       int               `json:"volume"`
@@ -103,12 +104,16 @@ func oneOf(s string, allowed ...string) bool {
 	return false
 }
 
+var hexColor = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
 var idPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,32}$")
 
 func validText(s string, limit int) bool {
 	return utf8.RuneCountInString(s) <= limit && strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\x00\r\n")
 }
 func (c Config) Validate() error {
+	if c.TodayColor != "" && !hexColor.MatchString(c.TodayColor) {
+		return errors.New("Выберите цвет рамки сегодняшнего дня.")
+	}
 	if !validDate(c.Anchor) {
 		return errors.New("Выберите дату начала цикла с 1900 по 2199 год.")
 	}
@@ -123,7 +128,7 @@ func (c Config) Validate() error {
 		if !idPattern.MatchString(s.ID) || shifts[s.ID].ID != "" || !validText(s.Name, 40) {
 			return errors.New("У каждой смены должно быть своё название длиной до 40 символов.")
 		}
-		if !oneOf(s.Color, "amber", "indigo", "blue", "rose", "teal", "purple") {
+		if !hexColor.MatchString(s.Color) && !oneOf(s.Color, "amber", "indigo", "blue", "rose", "teal", "purple") {
 			return errors.New("Выберите цвет смены.")
 		}
 		if Minutes(s.Start) < 0 || Minutes(s.End) < 0 {

@@ -21,7 +21,7 @@ async function run() {
     await L('.cell.today').waitFor();
     await L('#toast.show:not(.err)').waitFor();
   };
-  const day = () => L('.cell.today');
+  const day = () => L('.days:not([inert]) .cell.today');
   try {
     await page.goto(pathToFileURL(path.resolve('dist/Smena-preview.html')).href);
     await day().waitFor();
@@ -36,11 +36,18 @@ async function run() {
       return iso(d).slice(0, 7);
     });
     const checkMonth = (m) => L('#calendarBody[data-month="' + m + '"]').waitFor();
+    assert.equal(await L('.commands [data-a="nav:cycle"],.commands [data-a="leave:new"]').count(), 0);
+    const settled = () => page.waitForFunction(() => !slide && !scrolling && !pendingWheel);
+    const sidebar = await L('.hero').elementHandle();
     await L('.grid').hover();
     await page.mouse.wheel(0, 100);
     await checkMonth(after);
+    await settled();
+    assert.equal(await sidebar.evaluate((el) => el === document.querySelector('.hero')), true);
+    assert.equal(await L('.month-viewport > .days').count(), 1);
     await page.mouse.wheel(0, -100);
     await checkMonth(original);
+    await settled();
     const skip = await page.evaluate(async () => {
       const send = (target, init = {}) =>
         $(target).dispatchEvent(
@@ -56,8 +63,14 @@ async function run() {
     });
     assert.ok(skip);
     await checkMonth(after);
+    await settled();
     await click('today');
     await checkMonth(original);
+    await settled();
+    await L('.today.locate').waitFor();
+    assert.equal(await day().evaluate((el) => getComputedStyle(el).animationName), 'today-glow');
+    await click('today');
+    assert.equal(await day().evaluate((el) => getComputedStyle(el).animationName), 'today-glow');
     assert.equal(await L('#quickInterval').isChecked(), false);
     assert.match(await L('.interval-link').innerText(), /30 мин/);
     await L('#quickInterval + span').click();
@@ -124,6 +137,38 @@ async function run() {
       ]),
       ['hours', '21:00', '07:30', 0],
     );
+    // Pause partway to check direction, hit testing and clipping in the real UI.
+    const transition = await page.evaluate(async () => {
+      const changing = changeMonth(1);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const active = slide;
+      if (!active) return false;
+      const panel = $('.month-viewport');
+      const moving = panel.querySelectorAll('.days');
+      for (const grid of moving)
+        for (const motion of grid.getAnimations()) {
+          motion.pause();
+          motion.currentTime = 85;
+        }
+      const top = panel.getBoundingClientRect().top;
+      const okay =
+        moving.length === 2 &&
+        moving[1].inert &&
+        !moving[0].inert &&
+        moving[0].getBoundingClientRect().top > top &&
+        moving[1].getBoundingClientRect().top < top &&
+        getComputedStyle(panel).overflow === 'clip';
+      active.finish();
+      await changing;
+      return okay && panel.children.length === 1;
+    });
+    assert.ok(transition, 'two grids must scroll together');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await click('today');
+    await checkMonth(original);
+    await L('.today.locate').waitFor();
+    assert.equal(await day().evaluate((el) => getComputedStyle(el).animationName), 'none');
+    assert.equal(await page.evaluate(() => slide === null), true);
     // Track coordinates and focus through short/long titles, year transitions
     // and calendar grids that vary between four and six rows.
     for (const [width, height] of [
@@ -178,6 +223,7 @@ async function run() {
       await click('today');
       await day().waitFor();
     }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width: 774, height: 515 });
     await click('personal:new');
     assert.ok(
@@ -286,11 +332,49 @@ async function run() {
     await L('#sname').fill('Склад <A>');
     await L('#start').fill('06:20');
     await L('#end').fill('15:05');
+    assert.equal(await L('[data-preset][aria-pressed=true]').count(), 1);
+    await L('#hexValue').fill('12ZZ99');
     await submit();
+    assert.ok(await L('#hexValue').evaluate((el) => !el.validity.valid));
+    await L('[data-preset="2"]').click();
+    assert.equal(await L('#hexValue').inputValue(), '#3587D4');
+    await L('#hue').fill('120');
+    await L('#colorPlane').click({ position: { x: 120, y: 20 } });
+    const custom = await L('#hexValue').inputValue();
+    assert.match(custom, /^#[0-9A-F]{6}$/);
+    await L('#colorPlane').press('ArrowDown');
+    assert.notEqual(await L('#hexValue').inputValue(), custom);
+    await L('#hexValue').fill('c7384a');
+    assert.equal(await L('#dayPreview b').innerText(), 'Склад <A>');
+    await submit();
+    assert.equal(await L('.tile.shade-C7384A').count(), 1);
     await click('shift:new');
     await L('#sname').fill('Дежурство');
     await L('#start').fill('07:30');
+    await L('#hexValue').fill('#D5FB12');
+    for (const [width, height] of [
+      [774, 515],
+      [950, 650],
+      [1360, 840],
+    ]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(
+        await L('dialog').evaluate(
+          (el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1,
+        ),
+        'color editor overflow ' + width,
+      );
+    }
     await submit();
+    await click('frame');
+    await L('#hexValue').fill('#009671');
+    assert.equal(await L('#dayPreview').evaluate((el) => el.style.getPropertyValue('--frame')), '#009671');
+    await submit();
+    await click('frame');
+    await L('#resetFrame').click();
+    assert.equal(await L('#dayPreview').evaluate((el) => el.style.getPropertyValue('--frame')), '');
+    await click('cancel');
+    assert.equal(await page.evaluate(() => draft.todayColor), '#009671');
     await click('preset:1');
     assert.equal(await L('[data-step]').count(), 7);
     await click('build');
@@ -309,6 +393,22 @@ async function run() {
     await L('[data-step="2"]').selectOption('');
     await click('save');
     await saved();
+    await page.reload();
+    await day().waitFor();
+    assert.deepEqual(await page.evaluate(() => [cfg.shifts[0].color, cfg.shifts[2].color, cfg.todayColor]), [
+      '#C7384A',
+      '#D5FB12',
+      '#009671',
+    ]);
+    assert.equal(await day().evaluate((el) => getComputedStyle(el).getPropertyValue('--frame')), '#009671');
+    const ink = () => day().evaluate((el) => getComputedStyle(el).getPropertyValue('--c'));
+    const darkInk = await ink();
+    assert.ok(darkInk);
+    await click('theme');
+    await L('html[data-theme="light"]').waitFor();
+    assert.notEqual(await ink(), darkInk);
+    await click('theme');
+    await L('html[data-theme="dark"]').waitFor();
     assert.match(await day().innerText(), /Склад <A>/);
     assert.match(await day().innerText(), /06:20–15:05/);
     await day().click();
@@ -320,8 +420,11 @@ async function run() {
     await day().click();
     assert.match(await L('dialog').innerText(), /Елена/);
     await click('cancel');
+    await click('nav:beach');
     await click('leave:new');
     await submit();
+    await L('dialog').waitFor({ state: 'hidden' });
+    await click('nav:calendar');
     await L('.today .vac').waitFor();
     assert.equal(await L('.today .slot-duty').count(), 0);
     assert.equal(await L('.today .load').count(), 0);
@@ -498,7 +601,7 @@ async function run() {
     assert.equal(await page.evaluate(() => cfg.autoStart), true, 'discarding draft changed startup');
     assert.deepEqual(errors, []);
     console.log(
-      'Passed: wheel navigation, repeat switch, repeat settings, Windows sound defaults, fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, startup settings, independent audio previews, task alignment, persistence and responsive layout.',
+      'Passed: smooth wheel navigation, reduced motion, today highlight, full color palette, frame color, persistence across themes, repeat switch, repeat settings, Windows sound defaults, fixed navigation, theme, duty rotation, shift mapping, tasks, calendar, cycle editor, validation, leave overlap, shift completion, personal alarms, popup opacity, screen selection, countdown, startup settings, independent audio previews, task alignment, persistence and responsive layout.',
     );
   } catch (err) {
     console.error(errors, (await L('body').innerText()).slice(-800));

@@ -23,9 +23,9 @@ func parts(names ...string) string {
 // HTML is self-contained. No HTTP listener or network connection is used.
 func HTML(bootstrap string) string {
 	return strings.NewReplacer(
-		"/*STYLE*/", parts("style.css", "duties.css", "theme.css", "desktop.css"),
+		"/*STYLE*/", parts("style.css", "duties.css", "theme.css", "desktop.css", "appearance.css"),
 		"/*BOOT*/", bootstrap,
 		"/*ICONS*/", parts("icons.js"),
-		"/*APP*/", parts("app.js", "duties.js", "calendar.js", "notifications.js"),
+		"/*APP*/", parts("app.js", "palette.js", "duties.js", "calendar.js", "notifications.js"),
 	).Replace(parts("index.html"))
 }
